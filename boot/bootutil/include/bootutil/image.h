@@ -98,6 +98,7 @@ struct flash_area;
 #define IMAGE_TLV_SEC_CNT           (0x50)   /* security counter */
 #define IMAGE_TLV_PROV_PACK         (0x51)   /* Reprovisioning packet */
 #define IMAGE_TLV_BOOT_RECORD       (0x60)   /* measured boot record */
+#define IMAGE_TLV_MLDSA87           (0x105)  /* ML-DSA-87 signature */
 
 #define IMAGE_TLV_BUILT_IN_KEY_ID   (0x77)   /* ID if Built in keys in device key storage */
 #define IMAGE_TLV_ENV_KEY_ID        (0x78)   /* Provisioned custom key ID for EPC4 encryption */

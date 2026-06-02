@@ -68,6 +68,14 @@ unsigned int pub_key_len;
     }
 };
 
+/* ML-DSA-87 public key for PQC signature verification.
+ * Weak zero-length defaults so the build succeeds without an ML-DSA key file.
+ * A real key is linked in from the application when available. */
+#if defined(MCUBOOT_SIGN_MLDSA87)
+__attribute__((weak)) const unsigned char mldsa87_pub_key[] = {0};
+__attribute__((weak)) const unsigned int mldsa87_pub_key_len = 0;
+#endif /* MCUBOOT_SIGN_MLDSA87 */
+
 
 #if defined(MCUBOOT_ENCRYPT_EC256)
 

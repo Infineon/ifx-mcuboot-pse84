@@ -39,7 +39,7 @@
 #define MCUBOOT_PSA_SIGN_KEY_ALG  (PSA_ALG_ECDSA(PSA_ALG_SHA_256))
 #define MCUBOOT_PSA_SIGN_KEY_TYPE (PSA_KEY_TYPE_ECC_PUBLIC_KEY(PSA_ECC_FAMILY_SECP_R1))
 #define MCUBOOT_PSA_SIGN_KEY_BITS (256u)
-#else
+#elif !defined(MCUBOOT_SIGN_MLDSA87)
 #error Unsupported signature type
 #endif /* MCUBOOT_SIGN_EC256 */
 
@@ -86,5 +86,21 @@ bootutil_ifx_se_img_validate(struct enc_key_data *enc_state, int image_index,
                             const struct flash_area *fap,
                             uint8_t *tmp_buf, uint32_t tmp_buf_sz,
                             uint8_t *seed, int seed_len);
+
+#ifdef MCUBOOT_SIGN_MLDSA87
+/**
+ * Verifies an ML-DSA-87 signature over a pre-computed SHA-256 hash.
+ *
+ * @param se_sha256   Active IFX SE hash operation with calculated digest
+ *                    (deactivated on exit via ifx_se_hash_finish).
+ * @param sig         ML-DSA-87 signature (~4627 bytes).
+ * @param slen        Signature length in bytes.
+ *
+ * @return            FIH_SUCCESS on success; FIH_FAILURE on failure.
+ */
+fih_int
+bootutil_mldsa87_verify_sig(ifx_se_hash_operation_t *se_sha256,
+                            const uint8_t *sig, size_t slen);
+#endif /* MCUBOOT_SIGN_MLDSA87 */
 
 #endif /* IFX_IMG_VALIDATE_H */

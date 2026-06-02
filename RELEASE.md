@@ -16,6 +16,10 @@ platform support for Infineon microcontrollers.
 
 
 ### What Changed?
+#### v1.2.0
+* ML-DSA-87 post-quantum signature verification support
+* Configurable signature algorithm (ECDSA-P256 / ML-DSA-87) via Device Configurator
+
 #### v1.1.0
 * SE RAMApp Staging for EPC4 (CM0 RAMApp) support
 * Code execution from CM33 SRAM and external memory (EPC2, EPC4)

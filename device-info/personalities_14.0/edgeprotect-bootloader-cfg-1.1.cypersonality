@@ -314,6 +314,19 @@
         visible='`${image_encryption_enabled &amp;&amp; image_encryption eq "xip_single_key"}`'
         desc="During the signing of the first image the random NONCE is generated. This NONCE value must be saved and then be used for encrypting of other images. Path is relative to the SignerCombiner JSON file location." />
 
+    <!-- Global Signature Algorithm Selection -->
+    <ParamChoice
+        id="sig_verify_algorithm"
+        name="Signature verification algorithm"
+        group="Security &amp; Cryptography"
+        default="ecdsa_p256"
+        editable="true"
+        visible="true"
+        desc="Signature algorithm used for all application image verification. Applies globally to all projects.">
+      <Entry name="ECDSA with P-256" value="ecdsa_p256" visible="true" />
+      <Entry name="ML-DSA-87" value="mldsa_87" visible="true" />
+    </ParamChoice>
+
     <!-- Bootloader Configuration -->
     <ParamChoice
         id="bootloader_device"
@@ -355,15 +368,35 @@
         visible="true"
         desc="Path to the output signed hex file for bootloader. Path is relative to the SignerCombiner JSON file location." />
 
-    <!-- Centralized OEM Private Key Path -->
+    <!-- Bootloader Signing -->
+    <ParamBool
+        id="bootloader_signature_enable"
+        name="Enable Bootloader Signing"
+        group="Bootloader Configuration"
+        default="false"
+        visible="true"
+        editable="true"
+        desc="Enable Bootloader Signig and Bootloader HW security counter. Signature and security counter are required for bootloader image if secure_boot = true in the Extended Boot policy" />
+
+    <!-- Centralized OEM Private Key Path (ECDSA only - public key is provisioned on device) -->
     <ParamString
         id="oem_private_key_path"
         name="OEM private key path"
         group="Bootloader Configuration"
         default="../../../../keys/oem_private_key_0.pem"
         editable="true"
-        visible="true"
-        desc="Path to the OEM private key used for signing bootloader and projects. Path is relative to the SignerCombiner JSON file location." />
+        visible="`${bootloader_signature_enable}`"
+        desc="Path to the OEM RoT private key used for signing the bootloader image (Extended Boot always verifies with ECDSA-P256). Also used for application image signing when ECDSA is selected. Path is relative to the SignerCombiner JSON file location." />
+
+    <!-- ML-DSA-87 Public Key Path (bootloader embeds this for image verification) -->
+    <ParamString
+        id="mldsa_pub_key_path"
+        name="ML-DSA-87 public key path"
+        group="Bootloader Configuration"
+        default="../keys/ml_dsa_key_public.der"
+        editable="true"
+        visible="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`"
+        desc="Path to the ML-DSA-87 public key (.der) to be embedded in bootloader for image signature verification of application images. Path is relative to the bootloader Makefile location." />
 
     <!-- Bootloader Base Address and Resultant Address -->
     <ParamString
@@ -507,11 +540,12 @@
         id="app$idx_sig_verify_algo_provisioned"
         name="Signature verification algorithm"
         group="Project $idx Configuration/Security &amp; Cryptography"
-        default="ecdsa_p256"
-        editable="true"
+        default="`${sig_verify_algorithm}`"
+        editable="false"
         visible="false"
-        desc="Algorithm used for signature verification of project $idx">
+        desc="Algorithm used for signature verification of project $idx (derived from global setting)">
         <Entry name="ECDSA with P-256" value="ecdsa_p256" visible="true" />
+        <Entry name="ML-DSA-87" value="mldsa_87" visible="true" />
       </ParamChoice>
 
       <ParamRange
@@ -523,7 +557,7 @@
         max="65535"
         resolution="1"
         editable="true"
-        visible="false"
+        visible="`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`"
         desc="ID of the provisioned signature verification key for project $idx" />
 
       <ParamChoice
@@ -618,14 +652,14 @@
         visible="false"
         desc="Absolute address (base + offset) for secondary slot region of project $idx" />
 
-       <!-- project $idx Signature -->
+       <!-- project $idx Signature (ECDSA) -->
       <ParamString
         id="app$idx_signature_key_id"
         name="Signing key ID"
         group="Project $idx Configuration/Build &amp; Deployment"
         default="1"
         editable="false"
-        visible='`${validate_upgrade_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`'
+        visible='`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; (validate_upgrade_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false)}`'
         desc="Signature key ID for project $idx used by the bootloader to verify signature of this image" />
       <ParamString
         id="app$idx_signature_priv_key_path"
@@ -633,8 +667,19 @@
         group="Project $idx Configuration/Build &amp; Deployment"
         default="`${oem_private_key_path}`"
         editable="false"
-        visible="`${$idx == 0 ? true : $idx &lt; image_count}`"
-        desc="Path to the private key used for signing of project $idx. Path is relative to the SignerCombiner JSON file location." />
+        visible="`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`"
+        desc="Path to the ECDSA private key used for signing of project $idx. Path is relative to the SignerCombiner JSON file location." />
+
+      <!-- project $idx ML-DSA-87 Signing Key Path -->
+      <ParamString
+        id="app$idx_mldsa_signing_key_path"
+        name="ML-DSA-87 signing key path"
+        group="Project $idx Configuration/Build &amp; Deployment"
+        default="../../../../keys/ml_dsa_key_private.der"
+        editable="true"
+        visible="`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`"
+        desc="Path to the ML-DSA-87 private key (.der) for SignerCombiner signing of project $idx" />
+
       <ParamString
         id="app$idx_data_encryption_key_path"
         name="AES128 Data Encryption Key(DEK) path"
@@ -1235,15 +1280,6 @@
         visible="true"
         editable="true"
         desc="Enables bootloader SRAM code memory region" />
-
-    <ParamBool
-        id="bootloader_signature_enable"
-        name="Enable Bootloader Signing"
-        group="Bootloader Configuration"
-        default="false"
-        visible="true"
-        editable="true"
-        desc="Enable Bootloader Signig and Bootloader HW security counter. Signature and security counter are required for bootloader image if secure_boot = true in the Extended Boot policy" />
 
     <ParamString
         id="bootloader_hw_rollback_value"
@@ -2150,6 +2186,9 @@
 
     <!-- Bootloader SRAM Code Region  -->
     <DRC type="WARNING" text="Bootloader SRAM Code Region has to have at least 0x8000 ofset from the start" condition="`${(bootloader_sram_code_var_offset &lt; 0x8000) &amp;&amp; bootloader_sram_code_region_MEMORY_PLACED}`" />
+
+    <!-- ML-DSA-87 + Encryption Warning -->
+    <DRC type="WARNING" text="ML-DSA-87 signature verification with image encryption has not been validated. Use at your own risk." condition="`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; image_encryption_enabled}`" />
   </DRCs>
 
   <ConfigFirmware>
@@ -2427,8 +2466,9 @@
 
         <!-- Application Security Configuration -->
         <Line value="/* Application `${$idx + 1}` Security Configuration */" include="`${$idx == 0 ? true : $idx &lt; image_count}`" />
-        <Line value="#define MCUBOOT_APP`${$idx + 1}`_KEY_SOURCE_PROVISIONED" include="`${$idx == 0 ? true : $idx &lt; image_count}`" />
+        <Line value="#define MCUBOOT_APP`${$idx + 1}`_KEY_SOURCE_PROVISIONED" include="`${($idx == 0 ? true : $idx &lt; image_count) &amp;&amp; app$idx_sig_verify_algo_provisioned eq &quot;ecdsa_p256&quot;}`" />
         <Line value="#define MCUBOOT_APP`${$idx + 1}`_SIG_VERIFY_ALGO_PROVISIONED_P256" include="`${($idx == 0 ? true : $idx &lt; image_count) &amp;&amp; app$idx_sig_verify_algo_provisioned eq &quot;ecdsa_p256&quot;}`" />
+        <Line value="#define MCUBOOT_APP`${$idx + 1}`_SIG_VERIFY_ALGO_MLDSA87" include="`${($idx == 0 ? true : $idx &lt; image_count) &amp;&amp; app$idx_sig_verify_algo_provisioned eq &quot;mldsa_87&quot;}`" />
         <Line value="#define MCUBOOT_APP`${$idx + 1}`_KEY_ENC_ALGO_PROVISIONED_P256" include="`${($idx == 0 ? true : $idx &lt; image_count) &amp;&amp; app$idx_key_encrypt_algo_provisioned eq &quot;ecies_p256&quot;}`" />
 
         <Line value="#define MCUBOOT_APP`${$idx + 1}`_SIGNATURE_KEY_ID `${app$idx_sig_verify_key_id}`" include="`${$idx == 0 ? true : $idx &lt; image_count}`" />
@@ -2483,20 +2523,21 @@
       <Line value="" />
 
       <!-- Security Configuration -->
-      <Line value="#define MCUBOOT_KEY_SOURCE_PROVISIONED" />
+      <Line value="#define MCUBOOT_KEY_SOURCE_PROVISIONED" include="`${sig_verify_algorithm eq &quot;ecdsa_p256&quot;}`" />
       <Line value="" />
       <!-- Global Signature Algorithm Configuration -->
       <Line value="/* Global Signature Verification Algorithm */" />
-      <Line value="#define MCUBOOT_SIGN_EC256" include="`${app0_sig_verify_algo_provisioned eq &quot;ecdsa_p256&quot; || (1 &lt; image_count &amp;&amp; app1_sig_verify_algo_provisioned eq &quot;ecdsa_p256&quot;) || (2 &lt; image_count &amp;&amp; app2_sig_verify_algo_provisioned eq &quot;ecdsa_p256&quot;) || (3 &lt; image_count &amp;&amp; app3_sig_verify_algo_provisioned eq &quot;ecdsa_p256&quot;) || (4 &lt; image_count &amp;&amp; app4_sig_verify_algo_provisioned eq &quot;ecdsa_p256&quot;)}`" />
+      <Line value="#define MCUBOOT_SIGN_EC256" include="`${sig_verify_algorithm eq &quot;ecdsa_p256&quot;}`" />
+      <Line value="#define MCUBOOT_SIGN_MLDSA87" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`" />
       <Line value="" />
 
-      <!-- Provisioned Keys Configuration -->
-      <Line value="/* Signature Verification Algorithm (Provisioned Keys) */" />
-      <Line value="#define MCUBOOT_SIGN_ECDSA_P256 MCUBOOT_SIG_VERIFY_ALGO_PROVISIONED_P256" />
+      <!-- Provisioned Keys Configuration (ECDSA only) -->
+      <Line value="/* Signature Verification Algorithm (Provisioned Keys) */" include="`${sig_verify_algorithm eq &quot;ecdsa_p256&quot;}`" />
+      <Line value="#define MCUBOOT_SIGN_ECDSA_P256 MCUBOOT_SIG_VERIFY_ALGO_PROVISIONED_P256" include="`${sig_verify_algorithm eq &quot;ecdsa_p256&quot;}`" />
       <Line value="" />
 
-      <Line value="/* Signature Verification Key ID */" />
-      <Line value="#define MCUBOOT_SIGNATURE_KEY_ID MCUBOOT_VAR_SIGNATURE_KEY_ID" />
+      <Line value="/* Signature Verification Key ID */" include="`${sig_verify_algorithm eq &quot;ecdsa_p256&quot;}`" />
+      <Line value="#define MCUBOOT_SIGNATURE_KEY_ID MCUBOOT_VAR_SIGNATURE_KEY_ID" include="`${sig_verify_algorithm eq &quot;ecdsa_p256&quot;}`" />
       <Line value="" />
 
       <Line value="/* Key Encryption Algorithm (Provisioned Keys) */" />
@@ -2604,6 +2645,14 @@
       <Line value="" />
       <Line value="# Random number generation component" />
       <Line value="COMPONENTS+=MCUBOOT_RNG" />
+      <Line value="" />
+      <Line value="# ML-DSA-87 (Post-Quantum Cryptography) support" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`" />
+      <Line value="USE_MLDSA87=1" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`" />
+      <Line value="DEFINES+=USE_MLDSA87" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`" />
+      <Line value="DEFINES+=WOLFSSL_USER_SETTINGS" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`" />
+      <Line value="COMPONENTS+=MW_WOLFSSL" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`" />
+      <Line value="# ML-DSA public key path (relative to this file's directory)" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`" />
+      <Line value="MLDSA87_PUBLIC_KEY=`${mldsa_pub_key_path}`" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`" />
     </ConfigFile>
 
     <!-- Generate bootloader_linker_config.mk -->
@@ -2680,10 +2729,17 @@
         <Line value="                            &quot;dependencies&quot; : &quot;`${app$idx_image_dependencies}`&quot;," include='`${dependency_check eq true ? app$idx_image_dependencies ne &quot;&quot; ? $idx == 0 ? true : $idx &lt; image_count : false : false}`' />
         <Line value="                            &quot;overwrite-only&quot; : true," include="`${upgrade_mode eq &quot;overwrite&quot; ? ($idx == 0 ? true : $idx &lt; image_count) : false }`" />
         <Line value="                            &quot;load-address&quot; : &quot;`${app$idx_ramload_address}`&quot;," include='`${app$idx_ram_load eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
-        <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_signature_priv_key_path}`&quot;," include='`${validate_boot_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
-        <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x77&quot;, &quot;value&quot;: &quot;`${app$idx_signature_key_id}`&quot; } ]," include='`${validate_boot_slot eq true &amp;&amp; !(image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption") ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
-        <!-- SE RT encryption KEK ID and KDF -->
-        <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x77&quot;, &quot;value&quot;: &quot;`${app$idx_signature_key_id}`&quot; }, { &quot;tag&quot;: &quot;0x78&quot;, &quot;value&quot;: &quot;`${key_encryption_key_id}`&quot; } ]," include='`${validate_boot_slot eq true &amp;&amp; image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <!-- ECDSA signing key -->
+        <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_signature_priv_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; validate_boot_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
+        <!-- ML-DSA-87 signing key -->
+        <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_mldsa_signing_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; validate_boot_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
+        <Line value="                            &quot;sha&quot; : &quot;sha256&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <!-- ECDSA protected TLV with provisioned key ID -->
+        <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x77&quot;, &quot;value&quot;: &quot;`${app$idx_signature_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; validate_boot_slot eq true &amp;&amp; !(image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption") ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
+        <!-- SE RT encryption KEK ID and KDF (ECDSA) -->
+        <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x77&quot;, &quot;value&quot;: &quot;`${app$idx_signature_key_id}`&quot; }, { &quot;tag&quot;: &quot;0x78&quot;, &quot;value&quot;: &quot;`${key_encryption_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; validate_boot_slot eq true &amp;&amp; image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <!-- SE RT encryption KEK ID (ML-DSA-87: no tag 0x77 since key is file-based, not SE-provisioned) -->
+        <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x78&quot;, &quot;value&quot;: &quot;`${key_encryption_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; validate_boot_slot eq true &amp;&amp; image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
         <Line value="                            &quot;kdf&quot; : &quot;KBKDFCMAC&quot;," include='`${image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
         <Line value="                            &quot;security-counter&quot; : &quot;`${app$idx_hw_rollback_value}`&quot;," include='`${hw_rollback_protection eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
 
@@ -2852,10 +2908,17 @@
         <Line value="                            &quot;dependencies&quot; : &quot;`${app$idx_image_dependencies}`&quot;," include='`${dependency_check eq true ? app$idx_image_dependencies ne &quot;&quot; ? $idx == 0 ? true : $idx &lt; image_count : false : false}`' />
         <Line value="                            &quot;overwrite-only&quot; : true," include="`${upgrade_mode eq &quot;overwrite&quot; ? ($idx == 0 ? true : $idx &lt; image_count) : false }`" />
         <Line value="                            &quot;load-address&quot; : &quot;`${app$idx_ramload_address}`&quot;," include='`${app$idx_ram_load eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
-        <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_signature_priv_key_path}`&quot;," include='`${validate_upgrade_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
-        <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x77&quot;, &quot;value&quot;: &quot;`${app$idx_signature_key_id}`&quot; } ]," include='`${validate_upgrade_slot eq true &amp;&amp; !(image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption") ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
-        <!-- SE RT encryption KEK ID and KDF -->
-        <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x77&quot;, &quot;value&quot;: &quot;`${app$idx_signature_key_id}`&quot; }, { &quot;tag&quot;: &quot;0x78&quot;, &quot;value&quot;: &quot;`${key_encryption_key_id}`&quot; } ]," include='`${validate_upgrade_slot eq true &amp;&amp; image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <!-- ECDSA signing key -->
+        <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_signature_priv_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; validate_upgrade_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
+        <!-- ML-DSA-87 signing key -->
+        <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_mldsa_signing_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; validate_upgrade_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
+        <Line value="                            &quot;sha&quot; : &quot;sha256&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <!-- ECDSA protected TLV with provisioned key ID -->
+        <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x77&quot;, &quot;value&quot;: &quot;`${app$idx_signature_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; validate_upgrade_slot eq true &amp;&amp; !(image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption") ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
+        <!-- SE RT encryption KEK ID and KDF (ECDSA) -->
+        <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x77&quot;, &quot;value&quot;: &quot;`${app$idx_signature_key_id}`&quot; }, { &quot;tag&quot;: &quot;0x78&quot;, &quot;value&quot;: &quot;`${key_encryption_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; validate_upgrade_slot eq true &amp;&amp; image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <!-- SE RT encryption KEK ID (ML-DSA-87: no tag 0x77 since key is file-based, not SE-provisioned) -->
+        <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x78&quot;, &quot;value&quot;: &quot;`${key_encryption_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; validate_upgrade_slot eq true &amp;&amp; image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
         <Line value="                            &quot;kdf&quot; : &quot;KBKDFCMAC&quot;," include='`${image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
         <Line value="                            &quot;security-counter&quot; : &quot;`${app$idx_hw_rollback_value}`&quot;," include='`${hw_rollback_protection eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
 

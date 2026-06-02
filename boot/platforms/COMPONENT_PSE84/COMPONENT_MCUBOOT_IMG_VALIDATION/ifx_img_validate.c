@@ -69,6 +69,13 @@
 #define SIG_BUF_SIZE        128u
 #define SIG_LEN_EXPECTED(x) (true) /* always, ASN.1 will validate */
 
+#elif defined(MCUBOOT_SIGN_MLDSA87)
+/* ML-DSA-87: signature verified in separate path; keep SIG_BUF_SIZE for
+ * any shared buffer usage but do NOT define SIG_TLV_EXPECTED so we
+ * avoid the standard EC path. */
+#define SIG_BUF_SIZE        128u
+#define MLDSA87_SIG_BUF_SIZE 4700u  /* ML-DSA-87 signatures are ~4627 bytes */
+
 #else
 #error "Unsupported signature type"
 #endif /* MCUBOOT_SIGN_EC256 */
@@ -99,7 +106,8 @@ fih_uint IFX_FIH_MASK_IMAGE_TLV_SEC_CNT = FIH_UINT_INIT_GLOBAL(
 #if defined(MCUBOOT_SIGN_RSA)   || \
     defined(MCUBOOT_SIGN_EC)    || \
     defined(MCUBOOT_SIGN_EC256) || \
-    defined(MCUBOOT_SIGN_ED25519)
+    defined(MCUBOOT_SIGN_ED25519) || \
+    defined(MCUBOOT_SIGN_MLDSA87)
 
     #if defined MCUBOOT_SKIP_VALIDATE_SECONDARY_SLOT
     #define IFX_CHK_MASK_SIG_TLV_EXPECTED               0u
@@ -111,7 +119,8 @@ fih_uint IFX_FIH_MASK_IMAGE_TLV_SEC_CNT = FIH_UINT_INIT_GLOBAL(
 #endif /* defined(MCUBOOT_SIGN_RSA)   ||
           defined(MCUBOOT_SIGN_EC)    ||
           defined(MCUBOOT_SIGN_EC256) ||
-          defined(MCUBOOT_SIGN_ED25519) */
+          defined(MCUBOOT_SIGN_ED25519) ||
+          defined(MCUBOOT_SIGN_MLDSA87) */
 
 #ifdef MCUBOOT_HW_ROLLBACK_PROT
 #define IFX_CHK_MASK_IMAGE_TLV_SEC_CNT                  IFX_SET_MASK_IMAGE_TLV_SEC_CNT
@@ -674,10 +683,12 @@ bootutil_ifx_se_img_validate(struct enc_key_data *enc_state, int image_index,
     mbedtls_svc_key_id_t key_id = mbedtls_svc_key_id_make(0, PSA_KEY_ID_NULL);
 #endif
 
-    uint8_t buf[SIG_BUF_SIZE];
     uint16_t copy_len = 0u;
     uint8_t copy_buf[SIG_BUF_SIZE];
 #endif /* SIG_TLV_EXPECTED */
+#if defined(SIG_TLV_EXPECTED) || defined(MCUBOOT_SIGN_MLDSA87)
+    uint8_t buf[SIG_BUF_SIZE];
+#endif
     struct image_tlv_iter it = {0};
     fih_int fih_rc = FIH_FAILURE;
     /* fih_complex_result stores patterns of successful execution
@@ -851,6 +862,46 @@ bootutil_ifx_se_img_validate(struct enc_key_data *enc_state, int image_index,
                 goto out;
             }
 #endif /* SIG_TLV_EXPECTED */
+#ifdef MCUBOOT_SIGN_MLDSA87
+        } else if ((uint16_t)IMAGE_TLV_MLDSA87 == type) {
+            /* ML-DSA-87 signature buffer – too large for the
+             * stack-based buf[].  Use a static buffer instead. */
+            static uint8_t mldsa_sig_buf[MLDSA87_SIG_BUF_SIZE];
+            fih_int valid_mldsa = FIH_FAILURE;
+
+            if (len > sizeof(mldsa_sig_buf)) {
+                BOOT_LOG_ERR("ML-DSA-87 sig too large: %u > %u",
+                             (unsigned)len, (unsigned)sizeof(mldsa_sig_buf));
+                goto out;
+            }
+
+            rc = flash_area_read(fap, off, mldsa_sig_buf, len);
+            if (rc != 0) {
+                goto out;
+            }
+
+            /* Clone the SE hash so the EC256 path (if any) still works */
+            ifx_se_hash_operation_t se_sha256_mldsa = IFX_SE_HASH_OPERATION_INIT;
+            ifx_se_status_t clone_st = ifx_se_hash_clone(
+                &se_sha256, &se_sha256_mldsa, IFX_SE_NULL_CTX);
+            if (ifx_se_fih_uint_not_eq(IFX_SE_SUCCESS, clone_st)) {
+                goto out;
+            }
+
+            FIH_CALL(bootutil_mldsa87_verify_sig, valid_mldsa,
+                     &se_sha256_mldsa, mldsa_sig_buf, (size_t)len);
+
+            (void)ifx_se_hash_abort(&se_sha256_mldsa, IFX_SE_NULL_CTX);
+
+            if (fih_eq(FIH_SUCCESS, valid_mldsa)) {
+                fih_complex_result = fih_uint_or(fih_complex_result,
+                                                 IFX_FIH_MASK_SIG_TLV_EXPECTED);
+            } else {
+                BOOT_LOG_DBG(" * Invalid ML-DSA-87 signature of image %d",
+                             image_index);
+                goto out;
+            }
+#endif /* MCUBOOT_SIGN_MLDSA87 */
 #ifdef MCUBOOT_HW_ROLLBACK_PROT
         /* NOTE: To be revised when doing FWSECURITY-2418 */
         } else if ((uint16_t)IMAGE_TLV_SEC_CNT == type) {

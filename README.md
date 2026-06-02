@@ -37,13 +37,16 @@ For more information on how to use the Edge Protect Bootloader Solution Personal
 - **RAM Loading** - Copy the image to RAM before execution.
 
 ### Image Authentication
-- **ECDSA** - P-256, elliptic curve signatures via SE RT services.
+- **ECDSA** - P-256 elliptic curve signatures via SE RT services.
+- **ML-DSA-87** - Post-quantum lattice-based signatures (FIPS 204). Provides quantum-resistant image authentication as an alternative to ECDSA. Configurable through the Device Configurator personality (select "ML-DSA-87" in the Signature Verification Algorithm dropdown).
 - **Hash Verification** - SHA-256 integrity check via SE RT services.
 
 ### Image Encryption
 - **AES Encryption** - AES-128 symmetric encryption.
 - **ECIES** - Elliptic Curve Integrated Encryption Scheme
 - **Encrypted primary slots** - Boot from encrypted primary slots with SMIF XIP "on-the-fly" decryption.
+
+> **Note:** Image encryption uses ECDH-P256 key exchange and is independent of the signing algorithm. Encryption is supported with both ECDSA and ML-DSA-87 signatures.
 
 ### Anti-Rollback Protection
 - **Hardware Security Counters* - Monotonic counter validation.
@@ -53,6 +56,7 @@ For more information on how to use the Edge Protect Bootloader Solution Personal
 ### Extra features
 - **SE RAMApp Staging** - Staging of RAM applications for boot code.
 - **Dependency check** - Enables coordinated multi-image updates by validating version dependencies between different firmware images before allowing upgrades.
+- **Configurable Signature Algorithm** - Switch between ECDSA-P256 and ML-DSA-87 via Device Configurator without code changes.
 
 
 ## Platform Support
@@ -242,15 +246,29 @@ For detailed information on the Edge Protect Bootloader Solution personality and
 
 ###  Configure image validation
 
-1. **Enable validation** - On the Solution tab in the Edge Protect Bootloader Solution Personality, add "Validate boot slot" and "Validate upgrade slot".
+1. **Enable validation** - On the Solution tab in the Edge Protect Bootloader Solution Personality, enable "Validate boot slot" and "Validate upgrade slot".
 
    ![Enable Validation](images/image-9.png)
 
-2. **Set common signing key** - Set the common signing private key. The bootloader supports image signature validation with the OEM RoT key. The key ID is always = 1.
+2. **Select signature verification algorithm** - Choose the algorithm for image signature verification:
+   - `ecdsa_p256` (default) — ECDSA P-256 with hardware-provisioned keys in the Secure Element
+   - `mldsa_87` — ML-DSA-87 (FIPS 204) post-quantum signatures with file-based keys embedded in the bootloader
+
+   ![Select Signature Verification Algorithm](images/image-9_1.png)
+
+3. **Configure signing keys** — depending on the selected algorithm:
+
+   **For ECDSA P-256:** Enable Bootloader Signing and set the common signing private key. The bootloader verifies signatures using the OEM RoT key provisioned in the Secure Element. The key ID is always = 1.
 
    ![Set Common Key](images/image-10.png)
 
-3. **Save the personality**.
+   **For ML-DSA-87:**
+   - Set the **ML-DSA-87 public key path** — path to the public key (`.der` format), relative to the bootloader project directory (`proj_bootloader/`). Default: `../keys/ml_dsa_key_public.der`. This key is embedded in the bootloader binary at build time.
+   - Set the **ML-DSA-87 signing key path** for each application image — path to the private key (`.der` format) used by SignerCombiner. This path is relative to the SignerCombiner JSON file location. Default: `../../../../keys/ml_dsa_key_private.der`.
+
+   ![Set ML-DSA-87 Keys](images/image-10_1.png)
+
+4. **Save the personality**.
 
    ![Save Personality](images/image-11.png)
 
@@ -450,4 +468,4 @@ For open-source components, refer to individual component licenses in the respec
 
 ---
 
-*Last updated: October 2025 | Document version: 1.3*
+*Last updated: May 2026 | Document version: 1.4*
