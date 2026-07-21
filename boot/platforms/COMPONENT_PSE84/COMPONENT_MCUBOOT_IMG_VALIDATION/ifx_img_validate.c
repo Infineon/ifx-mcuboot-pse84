@@ -69,12 +69,47 @@
 #define SIG_BUF_SIZE        128u
 #define SIG_LEN_EXPECTED(x) (true) /* always, ASN.1 will validate */
 
-#elif defined(MCUBOOT_SIGN_MLDSA87)
-/* ML-DSA-87: signature verified in separate path; keep SIG_BUF_SIZE for
+#elif defined(MCUBOOT_SIGN_MLDSA87) || defined(MCUBOOT_SIGN_MLDSA65) || defined(MCUBOOT_SIGN_MLDSA44)
+/* ML-DSA: signature verified in separate path; keep SIG_BUF_SIZE for
  * any shared buffer usage but do NOT define SIG_TLV_EXPECTED so we
  * avoid the standard EC path. */
 #define SIG_BUF_SIZE        128u
-#define MLDSA87_SIG_BUF_SIZE 4700u  /* ML-DSA-87 signatures are ~4627 bytes */
+
+/* ML-DSA signature buffer size — use the largest enabled variant */
+#if defined(MCUBOOT_SIGN_MLDSA87)
+#define MLDSA_SIG_BUF_SIZE 4700u   /* ML-DSA-87 signatures are ~4627 bytes */
+#elif defined(MCUBOOT_SIGN_MLDSA65)
+#define MLDSA_SIG_BUF_SIZE 3400u   /* ML-DSA-65 signatures are ~3309 bytes */
+#else
+#define MLDSA_SIG_BUF_SIZE 2500u   /* ML-DSA-44 signatures are ~2420 bytes */
+#endif
+
+/*
+ * Configurable image hash algorithm for ML-DSA pre-hash (HashML-DSA).
+ * MCUBOOT_MLDSA_HASH_ALG_ID selects the hash used for both image hashing
+ * and ML-DSA pre-hash verification. Defined in feature_config.mk via
+ * Device Configurator personality.
+ */
+#ifndef MCUBOOT_MLDSA_HASH_ALG_ID
+#define MCUBOOT_MLDSA_HASH_ALG_ID  256
+#endif
+
+#if (MCUBOOT_MLDSA_HASH_ALG_ID == 384)
+#define MCUBOOT_MLDSA_HASH_ALG    PSA_ALG_SHA_384
+#define MLDSA_IMG_HASH_TLV_TYPE   IMAGE_TLV_SHA384
+#define MLDSA_IMG_HASH_SIZE       48u
+#define MLDSA_IMG_HASH_NAME       "SHA-384"
+#elif (MCUBOOT_MLDSA_HASH_ALG_ID == 512)
+#define MCUBOOT_MLDSA_HASH_ALG    PSA_ALG_SHA_512
+#define MLDSA_IMG_HASH_TLV_TYPE   IMAGE_TLV_SHA512
+#define MLDSA_IMG_HASH_SIZE       64u
+#define MLDSA_IMG_HASH_NAME       "SHA-512"
+#else
+#define MCUBOOT_MLDSA_HASH_ALG    PSA_ALG_SHA_256
+#define MLDSA_IMG_HASH_TLV_TYPE   IMAGE_TLV_SHA256
+#define MLDSA_IMG_HASH_SIZE       32u
+#define MLDSA_IMG_HASH_NAME       "SHA-256"
+#endif
 
 #else
 #error "Unsupported signature type"
@@ -107,7 +142,9 @@ fih_uint IFX_FIH_MASK_IMAGE_TLV_SEC_CNT = FIH_UINT_INIT_GLOBAL(
     defined(MCUBOOT_SIGN_EC)    || \
     defined(MCUBOOT_SIGN_EC256) || \
     defined(MCUBOOT_SIGN_ED25519) || \
-    defined(MCUBOOT_SIGN_MLDSA87)
+    defined(MCUBOOT_SIGN_MLDSA87) || \
+    defined(MCUBOOT_SIGN_MLDSA65) || \
+    defined(MCUBOOT_SIGN_MLDSA44)
 
     #if defined MCUBOOT_SKIP_VALIDATE_SECONDARY_SLOT
     #define IFX_CHK_MASK_SIG_TLV_EXPECTED               0u
@@ -120,7 +157,9 @@ fih_uint IFX_FIH_MASK_IMAGE_TLV_SEC_CNT = FIH_UINT_INIT_GLOBAL(
           defined(MCUBOOT_SIGN_EC)    ||
           defined(MCUBOOT_SIGN_EC256) ||
           defined(MCUBOOT_SIGN_ED25519) ||
-          defined(MCUBOOT_SIGN_MLDSA87) */
+          defined(MCUBOOT_SIGN_MLDSA87) ||
+          defined(MCUBOOT_SIGN_MLDSA65) ||
+          defined(MCUBOOT_SIGN_MLDSA44) */
 
 #ifdef MCUBOOT_HW_ROLLBACK_PROT
 #define IFX_CHK_MASK_IMAGE_TLV_SEC_CNT                  IFX_SET_MASK_IMAGE_TLV_SEC_CNT
@@ -161,7 +200,7 @@ fih_uint IFX_FIH_IMG_VALIDATE_COMPLEX_OK = FIH_UINT_INIT_GLOBAL( \
  * @return             FIH_SUCCESS on success; FIH_FAILURE on failure.
  */
 static fih_int
-bootutil_ifx_se_img_hash(ifx_se_hash_operation_t *se_sha256,
+bootutil_ifx_se_img_hash(psa_hash_operation_t *hash_op,
                          struct enc_key_data *enc_state, int image_index,
                          const struct image_header *hdr,
                          const struct flash_area *fap,
@@ -175,7 +214,7 @@ bootutil_ifx_se_img_hash(ifx_se_hash_operation_t *se_sha256,
     uint32_t blk_off = 0u;
     uint32_t tlv_off = 0u;
 
-    ifx_se_status_t se_status = IFX_SE_INVALID;
+    psa_status_t psa_status = PSA_ERROR_GENERIC_ERROR;
     fih_int fih_rc = FIH_FAILURE;
 
 #if (BOOT_IMAGE_NUMBER == 1) || \
@@ -208,23 +247,38 @@ bootutil_ifx_se_img_hash(ifx_se_hash_operation_t *se_sha256,
     }
 #endif /* MCUBOOT_ENC_IMAGES */
 
-    se_status = ifx_se_hash_setup(se_sha256, 
-                                  ifx_se_fih_uint_encode(IFX_SE_ALG_SHA_256), 
-                                  IFX_SE_NULL_CTX);
+    psa_status = psa_hash_setup(hash_op,
+#if defined(MCUBOOT_SIGN_MLDSA87) || defined(MCUBOOT_SIGN_MLDSA65) || defined(MCUBOOT_SIGN_MLDSA44)
+                                MCUBOOT_MLDSA_HASH_ALG
+#else
+                                PSA_ALG_SHA_256
+#endif
+                                );
 
-    if (ifx_se_fih_uint_not_eq(IFX_SE_SUCCESS, se_status)) {
+    if (PSA_SUCCESS != psa_status) {
+#if defined(MCUBOOT_SIGN_MLDSA87) || defined(MCUBOOT_SIGN_MLDSA65) || defined(MCUBOOT_SIGN_MLDSA44)
+        BOOT_LOG_ERR("psa_hash_setup failed: alg=0x%x, status=%d",
+                     (unsigned)MCUBOOT_MLDSA_HASH_ALG,
+                     (int)psa_status);
+#else
+        BOOT_LOG_ERR("psa_hash_setup failed: alg=SHA-256, status=%d",
+                     (int)psa_status);
+#endif
         goto out;
     }
+
+#if defined(MCUBOOT_SIGN_MLDSA87) || defined(MCUBOOT_SIGN_MLDSA65) || defined(MCUBOOT_SIGN_MLDSA44)
+    BOOT_LOG_INF("Image hash algorithm: " MLDSA_IMG_HASH_NAME " (%u bytes)",
+                 (unsigned)MLDSA_IMG_HASH_SIZE);
+#endif
 
     /* In some cases (split image) the hash is seeded with data from
         * the loader image */
     if (seed != NULL && seed_len > 0u) {
-        se_status = ifx_se_hash_update(se_sha256, ifx_se_fih_ptr_encode(seed),
-                                     ifx_se_fih_uint_encode(seed_len), 
-                                     IFX_SE_NULL_CTX);
+        psa_status = psa_hash_update(hash_op, seed, seed_len);
     }
 
-    if (ifx_se_fih_uint_not_eq(IFX_SE_SUCCESS, se_status)) {
+    if (PSA_SUCCESS != psa_status) {
         goto out;
     }
 
@@ -296,19 +350,16 @@ bootutil_ifx_se_img_hash(ifx_se_hash_operation_t *se_sha256,
                     }
                     else
                     {
-                        se_status = IFX_SE_SYSCALL_DATA_INVALID;
+                        psa_status = PSA_ERROR_STORAGE_FAILURE;
                         break;
                     }
 
-                    if (ifx_se_fih_uint_eq(IFX_SE_SUCCESS, se_status))
+                    if (PSA_SUCCESS == psa_status)
                     {
-                        se_status = ifx_se_hash_update(se_sha256, 
-                                                       ifx_se_fih_ptr_encode(tmp_buf),
-                                                       ifx_se_fih_uint_encode(blk_sz), 
-                                                       IFX_SE_NULL_CTX);
+                        psa_status = psa_hash_update(hash_op, tmp_buf, blk_sz);
                     }
 
-                    if (ifx_se_fih_uint_not_eq(IFX_SE_SUCCESS, se_status))
+                    if (PSA_SUCCESS != psa_status)
                     {
                         break;
                     }
@@ -320,7 +371,7 @@ bootutil_ifx_se_img_hash(ifx_se_hash_operation_t *se_sha256,
     }
 
 out:
-    if (ifx_se_fih_uint_eq(IFX_SE_SUCCESS, se_status))
+    if (PSA_SUCCESS == psa_status)
     {
         fih_rc = FIH_SUCCESS;
     }
@@ -669,9 +720,9 @@ bootutil_ifx_se_img_validate(struct enc_key_data *enc_state, int image_index,
                              uint8_t *tmp_buf, uint32_t tmp_buf_sz,
                              uint8_t *seed, int seed_len)
 {
-    ifx_se_hash_operation_t se_sha256 = IFX_SE_HASH_OPERATION_INIT;
-    ifx_se_status_t se_hash_clone_status= IFX_SE_INVALID;
-    ifx_se_status_t se_hash_verify_status = IFX_SE_INVALID;
+    psa_hash_operation_t hash_op = PSA_HASH_OPERATION_INIT;
+    psa_status_t hash_clone_status = PSA_ERROR_GENERIC_ERROR;
+    psa_status_t hash_verify_status = PSA_ERROR_GENERIC_ERROR;
     ifx_se_key_id_fih_t se_key_id = {0};
     uint32_t off = 0u;
     uint16_t len = 0u;
@@ -686,7 +737,7 @@ bootutil_ifx_se_img_validate(struct enc_key_data *enc_state, int image_index,
     uint16_t copy_len = 0u;
     uint8_t copy_buf[SIG_BUF_SIZE];
 #endif /* SIG_TLV_EXPECTED */
-#if defined(SIG_TLV_EXPECTED) || defined(MCUBOOT_SIGN_MLDSA87)
+#if defined(SIG_TLV_EXPECTED) || defined(MCUBOOT_SIGN_MLDSA87) || defined(MCUBOOT_SIGN_MLDSA65) || defined(MCUBOOT_SIGN_MLDSA44)
     uint8_t buf[SIG_BUF_SIZE];
 #endif
     struct image_tlv_iter it = {0};
@@ -704,7 +755,7 @@ bootutil_ifx_se_img_validate(struct enc_key_data *enc_state, int image_index,
         goto out;
     }
 
-    FIH_CALL(bootutil_ifx_se_img_hash, fih_rc, &se_sha256, \
+    FIH_CALL(bootutil_ifx_se_img_hash, fih_rc, &hash_op, \
              enc_state, image_index, hdr, fap,              \
              tmp_buf, tmp_buf_sz, seed, (size_t)seed_len);
     if (!fih_eq(fih_rc, FIH_SUCCESS)) {
@@ -725,14 +776,22 @@ bootutil_ifx_se_img_validate(struct enc_key_data *enc_state, int image_index,
             goto out;
         } else if (rc > 0) {
             break;
-        } else if ((uint16_t)IMAGE_TLV_SHA256 == type) {
+        } else if (
+#if defined(MCUBOOT_SIGN_MLDSA87) || defined(MCUBOOT_SIGN_MLDSA65) || defined(MCUBOOT_SIGN_MLDSA44)
+            (uint16_t)MLDSA_IMG_HASH_TLV_TYPE == type) {
+#else
+            (uint16_t)IMAGE_TLV_SHA256 == type) {
+#endif
             /*
-             * Verify the SHA256 image hash.  This must always be
-             * present.
+             * Verify the image hash.  This must always be present.
              */
-            ifx_se_hash_operation_t se_sha256_temp = IFX_SE_HASH_OPERATION_INIT;
+            psa_hash_operation_t hash_op_temp = PSA_HASH_OPERATION_INIT;
 
+#if defined(MCUBOOT_SIGN_MLDSA87) || defined(MCUBOOT_SIGN_MLDSA65) || defined(MCUBOOT_SIGN_MLDSA44)
+            if ((uint16_t)MLDSA_IMG_HASH_SIZE != len) {
+#else
             if ((uint16_t)BOOTUTIL_CRYPTO_SHA256_DIGEST_SIZE != len) {
+#endif
                 goto out;
             }
 
@@ -740,19 +799,18 @@ bootutil_ifx_se_img_validate(struct enc_key_data *enc_state, int image_index,
                 goto out;
             }
 
-            /* Need a clone, since ifx_se_hash_verify() inactivates
-             * the se_sha256
+            /* Need a clone, since psa_hash_verify() inactivates
+             * the hash_op
              */
-            se_hash_clone_status = ifx_se_hash_clone(&se_sha256, &se_sha256_temp, IFX_SE_NULL_CTX);
-            if (ifx_se_fih_uint_not_eq(IFX_SE_SUCCESS, se_hash_clone_status)) {
+            hash_clone_status = psa_hash_clone(&hash_op, &hash_op_temp);
+            if (PSA_SUCCESS != hash_clone_status) {
                 goto out;
             }
 
-            se_hash_verify_status = ifx_se_hash_verify(&se_sha256_temp, ifx_se_fih_ptr_encode(buf),
-                                                    ifx_se_fih_uint_encode(len), IFX_SE_NULL_CTX);
+            hash_verify_status = psa_hash_verify(&hash_op_temp, buf, len);
 
-            if (ifx_se_fih_uint_eq(IFX_SE_SUCCESS, se_hash_verify_status)) {
-                if (ifx_se_fih_uint_eq(IFX_SE_SUCCESS, se_hash_clone_status)) {
+            if (PSA_SUCCESS == hash_verify_status) {
+                if (PSA_SUCCESS == hash_clone_status) {
                     /* Encode succesful completion pattern to complex_result */
                     fih_complex_result = fih_uint_or(fih_complex_result,
                                                      IFX_FIH_MASK_IMAGE_TLV_SHA256);
@@ -828,7 +886,7 @@ bootutil_ifx_se_img_validate(struct enc_key_data *enc_state, int image_index,
 #endif /* !MCUBOOT_HW_KEY */
         } else if ((uint16_t)SIG_TLV_EXPECTED == type) {
             fih_int valid_signature = FIH_FAILURE;
-            ifx_se_hash_operation_t se_sha256_temp = IFX_SE_HASH_OPERATION_INIT;
+            psa_hash_operation_t hash_op_temp = PSA_HASH_OPERATION_INIT;
 
             if (!SIG_LEN_EXPECTED(len) || len > sizeof(buf)) {
                 goto out;
@@ -838,18 +896,18 @@ bootutil_ifx_se_img_validate(struct enc_key_data *enc_state, int image_index,
                 goto out;
             }
 
-            /* Need a clone, since ifx_se_hash_finish() inactivates
-             * the se_sha256
+            /* Need a clone, since psa_hash_finish() inactivates
+             * the hash_op
              */
-            se_hash_clone_status = ifx_se_hash_clone(&se_sha256, &se_sha256_temp, IFX_SE_NULL_CTX);
-            if (ifx_se_fih_uint_not_eq(IFX_SE_SUCCESS, se_hash_clone_status)) {
+            hash_clone_status = psa_hash_clone(&hash_op, &hash_op_temp);
+            if (PSA_SUCCESS != hash_clone_status) {
                 goto out;
             }
 
             FIH_CALL(bootutil_ifx_se_verify_sig, valid_signature, \
-                     &se_sha256_temp, buf, len, se_key_id);
+                     &hash_op_temp, buf, len, se_key_id);
 
-            (void)ifx_se_hash_abort(&se_sha256_temp, IFX_SE_NULL_CTX);
+            (void)psa_hash_abort(&hash_op_temp);
             (void)ifx_se_destroy_key(se_key_id, IFX_SE_NULL_CTX);
 
             if (fih_eq(FIH_SUCCESS, valid_signature)) {
@@ -862,15 +920,24 @@ bootutil_ifx_se_img_validate(struct enc_key_data *enc_state, int image_index,
                 goto out;
             }
 #endif /* SIG_TLV_EXPECTED */
+#if defined(MCUBOOT_SIGN_MLDSA87) || defined(MCUBOOT_SIGN_MLDSA65) || defined(MCUBOOT_SIGN_MLDSA44)
+        } else if (
 #ifdef MCUBOOT_SIGN_MLDSA87
-        } else if ((uint16_t)IMAGE_TLV_MLDSA87 == type) {
-            /* ML-DSA-87 signature buffer – too large for the
-             * stack-based buf[].  Use a static buffer instead. */
-            static uint8_t mldsa_sig_buf[MLDSA87_SIG_BUF_SIZE];
+            ((uint16_t)IMAGE_TLV_MLDSA87 == type) ||
+#endif
+#ifdef MCUBOOT_SIGN_MLDSA65
+            ((uint16_t)IMAGE_TLV_MLDSA65 == type) ||
+#endif
+#ifdef MCUBOOT_SIGN_MLDSA44
+            ((uint16_t)IMAGE_TLV_MLDSA44 == type) ||
+#endif
+            false) {
+            /* Unified ML-DSA signature handler for all levels */
+            static uint8_t mldsa_sig_buf[MLDSA_SIG_BUF_SIZE];
             fih_int valid_mldsa = FIH_FAILURE;
 
             if (len > sizeof(mldsa_sig_buf)) {
-                BOOT_LOG_ERR("ML-DSA-87 sig too large: %u > %u",
+                BOOT_LOG_ERR("ML-DSA sig too large: %u > %u",
                              (unsigned)len, (unsigned)sizeof(mldsa_sig_buf));
                 goto out;
             }
@@ -880,28 +947,43 @@ bootutil_ifx_se_img_validate(struct enc_key_data *enc_state, int image_index,
                 goto out;
             }
 
-            /* Clone the SE hash so the EC256 path (if any) still works */
-            ifx_se_hash_operation_t se_sha256_mldsa = IFX_SE_HASH_OPERATION_INIT;
-            ifx_se_status_t clone_st = ifx_se_hash_clone(
-                &se_sha256, &se_sha256_mldsa, IFX_SE_NULL_CTX);
-            if (ifx_se_fih_uint_not_eq(IFX_SE_SUCCESS, clone_st)) {
+            /* Clone the hash so other paths still work */
+            psa_hash_operation_t hash_op_mldsa = PSA_HASH_OPERATION_INIT;
+            psa_status_t clone_st = psa_hash_clone(
+                &hash_op, &hash_op_mldsa);
+            if (PSA_SUCCESS != clone_st) {
                 goto out;
             }
 
-            FIH_CALL(bootutil_mldsa87_verify_sig, valid_mldsa,
-                     &se_sha256_mldsa, mldsa_sig_buf, (size_t)len);
-
-            (void)ifx_se_hash_abort(&se_sha256_mldsa, IFX_SE_NULL_CTX);
+            /* Dispatch to the appropriate ML-DSA verify function */
+#ifdef MCUBOOT_SIGN_MLDSA87
+            if ((uint16_t)IMAGE_TLV_MLDSA87 == type) {
+                FIH_CALL(bootutil_mldsa87_verify_sig, valid_mldsa,
+                         &hash_op_mldsa, mldsa_sig_buf, (size_t)len);
+            }
+#endif
+#ifdef MCUBOOT_SIGN_MLDSA65
+            if ((uint16_t)IMAGE_TLV_MLDSA65 == type) {
+                FIH_CALL(bootutil_mldsa65_verify_sig, valid_mldsa,
+                         &hash_op_mldsa, mldsa_sig_buf, (size_t)len);
+            }
+#endif
+#ifdef MCUBOOT_SIGN_MLDSA44
+            if ((uint16_t)IMAGE_TLV_MLDSA44 == type) {
+                FIH_CALL(bootutil_mldsa44_verify_sig, valid_mldsa,
+                         &hash_op_mldsa, mldsa_sig_buf, (size_t)len);
+            }
+#endif
 
             if (fih_eq(FIH_SUCCESS, valid_mldsa)) {
                 fih_complex_result = fih_uint_or(fih_complex_result,
                                                  IFX_FIH_MASK_SIG_TLV_EXPECTED);
             } else {
-                BOOT_LOG_DBG(" * Invalid ML-DSA-87 signature of image %d",
+                BOOT_LOG_DBG(" * Invalid ML-DSA signature of image %d",
                              image_index);
                 goto out;
             }
-#endif /* MCUBOOT_SIGN_MLDSA87 */
+#endif /* MCUBOOT_SIGN_MLDSA87 || MCUBOOT_SIGN_MLDSA65 || MCUBOOT_SIGN_MLDSA44 */
 #ifdef MCUBOOT_HW_ROLLBACK_PROT
         /* NOTE: To be revised when doing FWSECURITY-2418 */
         } else if ((uint16_t)IMAGE_TLV_SEC_CNT == type) {
@@ -943,7 +1025,7 @@ bootutil_ifx_se_img_validate(struct enc_key_data *enc_state, int image_index,
 
 out:
     (void)ifx_se_destroy_key(se_key_id, IFX_SE_NULL_CTX);
-    (void)ifx_se_hash_abort(&se_sha256, IFX_SE_NULL_CTX);
+    (void)psa_hash_abort(&hash_op);
 
     FIH_RET(fih_complex_result);
 }

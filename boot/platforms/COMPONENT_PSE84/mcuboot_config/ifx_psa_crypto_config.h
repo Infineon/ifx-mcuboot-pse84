@@ -67,8 +67,12 @@
 // #define PSA_WANT_ALG_SHA_224                    0
 //#define PSA_WANT_ALG_SHA_256                       1
 #define MBEDTLS_PSA_BUILTIN_ALG_SHA_256            1
-// #define PSA_WANT_ALG_SHA_384                    0
-// #define PSA_WANT_ALG_SHA_512                    0
+#if defined(MCUBOOT_MLDSA_HASH_ALG_ID) && (MCUBOOT_MLDSA_HASH_ALG_ID == 384)
+#define PSA_WANT_ALG_SHA_384                       1
+#endif
+#if defined(MCUBOOT_MLDSA_HASH_ALG_ID) && (MCUBOOT_MLDSA_HASH_ALG_ID == 512)
+#define PSA_WANT_ALG_SHA_512                       1
+#endif
 
 #define PSA_WANT_ALG_STREAM_CIPHER                 1
 

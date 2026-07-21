@@ -1,0 +1,6 @@
+# Redirect to the actual CI config for develop_pse8x branch.
+# The project-level ci_config_path is set to 'boot/cypress/ci.yml'
+# (matching the 'develop' branch layout), so this file ensures
+# pipelines are also created for develop_pse8x.
+include:
+  - local: ci/.gitlab-ci.yml

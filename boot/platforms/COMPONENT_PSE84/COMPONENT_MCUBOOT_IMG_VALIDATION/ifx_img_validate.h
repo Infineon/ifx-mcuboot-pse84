@@ -39,7 +39,7 @@
 #define MCUBOOT_PSA_SIGN_KEY_ALG  (PSA_ALG_ECDSA(PSA_ALG_SHA_256))
 #define MCUBOOT_PSA_SIGN_KEY_TYPE (PSA_KEY_TYPE_ECC_PUBLIC_KEY(PSA_ECC_FAMILY_SECP_R1))
 #define MCUBOOT_PSA_SIGN_KEY_BITS (256u)
-#elif !defined(MCUBOOT_SIGN_MLDSA87)
+#elif !defined(MCUBOOT_SIGN_MLDSA87) && !defined(MCUBOOT_SIGN_MLDSA65) && !defined(MCUBOOT_SIGN_MLDSA44)
 #error Unsupported signature type
 #endif /* MCUBOOT_SIGN_EC256 */
 
@@ -50,7 +50,7 @@ typedef void * ifx_se_context_t;
  * Verifies the EC256 DSA signature.
  * Similar to bootutil_verify_sig(), but with different arguments.
  *
- * @param se_sha256   Active IFX SE hash operation with calculated digest
+ * @param hash_op     Active PSA hash operation with calculated digest
                       (deactivated on exit).
  * @param sig         Signature in DER format.
  * @param slen        Signature length in bytes.
@@ -59,7 +59,7 @@ typedef void * ifx_se_context_t;
  * @return            FIH_SUCCESS on success; FIH_FAILURE on failure.
  */
 fih_int
-bootutil_ifx_se_verify_sig(ifx_se_hash_operation_t *se_sha256,
+bootutil_ifx_se_verify_sig(psa_hash_operation_t *hash_op,
                            const uint8_t *sig, size_t slen,
                            ifx_se_key_id_fih_t key_id);
 
@@ -87,20 +87,36 @@ bootutil_ifx_se_img_validate(struct enc_key_data *enc_state, int image_index,
                             uint8_t *tmp_buf, uint32_t tmp_buf_sz,
                             uint8_t *seed, int seed_len);
 
-#ifdef MCUBOOT_SIGN_MLDSA87
+#if defined(MCUBOOT_SIGN_MLDSA87) || defined(MCUBOOT_SIGN_MLDSA65) || defined(MCUBOOT_SIGN_MLDSA44)
 /**
- * Verifies an ML-DSA-87 signature over a pre-computed SHA-256 hash.
+ * Verifies an ML-DSA signature over a pre-computed SHA-256 hash.
+ * One wrapper per ML-DSA level; all share a single implementation in
+ * ifx_img_mldsa.c.
  *
- * @param se_sha256   Active IFX SE hash operation with calculated digest
- *                    (deactivated on exit via ifx_se_hash_finish).
- * @param sig         ML-DSA-87 signature (~4627 bytes).
+ * @param hash_op    Active PSA hash operation with calculated digest
+ *                    (deactivated on exit via psa_hash_finish).
+ * @param sig         ML-DSA signature bytes.
  * @param slen        Signature length in bytes.
  *
  * @return            FIH_SUCCESS on success; FIH_FAILURE on failure.
  */
+#ifdef MCUBOOT_SIGN_MLDSA87
 fih_int
-bootutil_mldsa87_verify_sig(ifx_se_hash_operation_t *se_sha256,
+bootutil_mldsa87_verify_sig(psa_hash_operation_t *hash_op,
                             const uint8_t *sig, size_t slen);
-#endif /* MCUBOOT_SIGN_MLDSA87 */
+#endif
+
+#ifdef MCUBOOT_SIGN_MLDSA65
+fih_int
+bootutil_mldsa65_verify_sig(psa_hash_operation_t *hash_op,
+                            const uint8_t *sig, size_t slen);
+#endif
+
+#ifdef MCUBOOT_SIGN_MLDSA44
+fih_int
+bootutil_mldsa44_verify_sig(psa_hash_operation_t *hash_op,
+                            const uint8_t *sig, size_t slen);
+#endif
+#endif /* MCUBOOT_SIGN_MLDSA87 || MCUBOOT_SIGN_MLDSA65 || MCUBOOT_SIGN_MLDSA44 */
 
 #endif /* IFX_IMG_VALIDATE_H */

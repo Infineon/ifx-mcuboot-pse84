@@ -68,7 +68,7 @@ unsigned int pub_key_len;
     }
 };
 
-/* ML-DSA-87 public key for PQC signature verification.
+/* ML-DSA public key for PQC signature verification (ML-DSA-87/65/44).
  * Weak zero-length defaults so the build succeeds without an ML-DSA key file.
  * A real key is linked in from the application when available. */
 #if defined(MCUBOOT_SIGN_MLDSA87)

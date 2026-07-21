@@ -85,6 +85,8 @@ struct flash_area;
 #define IMAGE_TLV_KEYHASH           (0x01)   /* hash of the public key */
 #define IMAGE_TLV_PUBKEY            (0x02)   /* public key */
 #define IMAGE_TLV_SHA256            (0x10)   /* SHA256 of image hdr and body */
+#define IMAGE_TLV_SHA384            (0x11)   /* SHA384 of image hdr and body */
+#define IMAGE_TLV_SHA512            (0x12)   /* SHA512 of image hdr and body */
 #define IMAGE_TLV_RSA2048_PSS       (0x20)   /* RSA2048 of hash output */
 #define IMAGE_TLV_ECDSA224          (0x21)   /* ECDSA of hash output */
 #define IMAGE_TLV_ECDSA256          (0x22)   /* ECDSA of hash output */
@@ -98,6 +100,8 @@ struct flash_area;
 #define IMAGE_TLV_SEC_CNT           (0x50)   /* security counter */
 #define IMAGE_TLV_PROV_PACK         (0x51)   /* Reprovisioning packet */
 #define IMAGE_TLV_BOOT_RECORD       (0x60)   /* measured boot record */
+#define IMAGE_TLV_MLDSA44           (0x103)  /* ML-DSA-44 signature */
+#define IMAGE_TLV_MLDSA65           (0x104)  /* ML-DSA-65 signature */
 #define IMAGE_TLV_MLDSA87           (0x105)  /* ML-DSA-87 signature */
 
 #define IMAGE_TLV_BUILT_IN_KEY_ID   (0x77)   /* ID if Built in keys in device key storage */

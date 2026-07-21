@@ -29,6 +29,7 @@
 
 #include "mcuboot_config.h"
 #include "ifx_se_psacrypto.h"
+#include "crypto.h"
 
 #ifdef MCUBOOT_SIGN_EC256
 
@@ -174,7 +175,7 @@ signature_der_to_psa(const uint8_t *sign_in, size_t in_size,
  * @return            FIH_SUCCESS on success; FIH_FAILURE on failure.
  */
 fih_int
-bootutil_ifx_se_verify_sig(ifx_se_hash_operation_t *se_sha256,
+bootutil_ifx_se_verify_sig(psa_hash_operation_t *hash_op,
                            const uint8_t *sig, size_t slen,
                            ifx_se_key_id_fih_t key_id)
 {
@@ -183,7 +184,7 @@ bootutil_ifx_se_verify_sig(ifx_se_hash_operation_t *se_sha256,
     ifx_se_fih_t sig_size_fih = ifx_se_fih_uint_encode(sizeof(signature));
     fih_int fih_rc = FIH_FAILURE;
     fih_int der_to_psa_status = FIH_FAILURE;
-    ifx_se_status_t se_status_finish = IFX_SE_INVALID;
+    psa_status_t psa_finish_status = PSA_ERROR_GENERIC_ERROR;
     ifx_se_status_t se_status_verify = IFX_SE_INVALID;
 
     FIH_CALL(signature_der_to_psa, der_to_psa_status, sig, slen, \
@@ -194,17 +195,15 @@ bootutil_ifx_se_verify_sig(ifx_se_hash_operation_t *se_sha256,
         ifx_se_fih_t hash_size_fih = ifx_se_fih_uint_encode(sizeof(hash));
         size_t hash_length = 0u;
 
-        se_status_finish = ifx_se_hash_finish(se_sha256,
-                                              hash_addr_fih,
-                                              hash_size_fih,
-                                              ifx_se_fih_ptr_encode(&hash_length),
-                                              IFX_SE_NULL_CTX);
+        psa_finish_status = psa_hash_finish(hash_op,
+                                            hash, sizeof(hash),
+                                            &hash_length);
 
-        if (ifx_se_fih_uint_eq(IFX_SE_SUCCESS, se_status_finish)) {
+        if (PSA_SUCCESS == psa_finish_status) {
             if (sizeof(hash) != hash_length) {
                 /* Should not get here */
                 (void)ifx_se_destroy_key(key_id, IFX_SE_NULL_CTX);
-                (void)ifx_se_hash_abort(se_sha256, IFX_SE_NULL_CTX);
+                (void)psa_hash_abort(hash_op);
                 FIH_PANIC;
             }
 
@@ -224,7 +223,7 @@ bootutil_ifx_se_verify_sig(ifx_se_hash_operation_t *se_sha256,
 
     fih_rc = FIH_FAILURE;
 
-    if (ifx_se_fih_uint_eq(IFX_SE_SUCCESS, se_status_finish)) {
+    if (PSA_SUCCESS == psa_finish_status) {
         if (ifx_se_fih_uint_eq(IFX_SE_SUCCESS, se_status_verify))
         {
             fih_rc = FIH_SUCCESS;

@@ -318,9 +318,9 @@ applications with individual security and memory settings</li>
 integration for automatic address calculation and region validation</li>
 <li><strong>Advanced Security</strong>: Comprehensive cryptographic
 support with provisioned key management</li>
-<li><strong>Post-Quantum Cryptography</strong>: ML-DSA-87 (FIPS 204)
+<li><strong>Post-Quantum Cryptography</strong>: ML-DSA-87, ML-DSA-65, and ML-DSA-44 (FIPS 204)
 signature verification support for quantum-resistant image
-authentication</li>
+authentication with configurable hash algorithm (SHA-256/384/512)</li>
 <li><strong>Upgrade Strategies</strong>: Support for both overwrite and
 swap upgrade modes</li>
 <li><strong>Comprehensive Validation</strong>: Design Rule Check (DRC)
@@ -389,14 +389,27 @@ Size allocation for SE RAM application staging operations.</p>
 <h3 id="security-cryptography">3. Security &amp; Cryptography</h3>
 <p><strong>Signature verification algorithm</strong>: Selects the
 cryptographic algorithm used to verify application image signatures -
-<strong>Options</strong>: ecdsa_p256, mldsa_87 -
+<strong>Options</strong>: ecdsa_p256, mldsa_87, mldsa_65, mldsa_44 -
 <strong>Default</strong>: ecdsa_p256 - <strong>Description</strong>:
 ECDSA P-256 uses hardware-provisioned keys verified via the Secure
-Element. ML-DSA-87 (FIPS 204) is a post-quantum signature scheme that
-uses a file-based public key embedded in the bootloader binary. When
-ML-DSA-87 is selected, the bootloader compiles WolfSSL dilithium
+Element. ML-DSA-87/65/44 (FIPS 204) are post-quantum signature schemes that
+use a file-based public key embedded in the bootloader binary. When
+any ML-DSA algorithm is selected, the bootloader compiles WolfSSL dilithium
 verification code and auto-generates a C array from the public key
-file.</p>
+file. ML-DSA-87 provides NIST security category 5, ML-DSA-65 provides category 3,
+and ML-DSA-44 provides category 2.</p>
+<p><strong>Image hash algorithm</strong>: Selects the hash algorithm for image
+integrity verification and ML-DSA pre-hash (visible only when an ML-DSA
+algorithm is selected) -
+<strong>Options</strong>: SHA-256, SHA-384, SHA-512 -
+<strong>Default</strong>: SHA-256 - <strong>Description</strong>:
+SHA-256 is hardware-accelerated and backward-compatible.
+SHA-384 is recommended for ML-DSA-65 (matches ECDSA-P384 security level).
+SHA-512 is recommended for ML-DSA-87 per CNSA 2.0 guidelines.
+SHA-384/512 are processed via MX Crypto hardware (transparent driver),
+while SHA-256 uses the SE DPA-protected path.
+This parameter generates <code>MCUBOOT_MLDSA_HASH_ALG_ID</code> in feature_config.mk
+and configures PSA_WANT_ALG_SHA_384/512 accordingly.</p>
 <h3 id="bootloader-application-configuration">4. Bootloader Application
 Configuration</h3>
 <h4 id="basic-configuration">Basic Configuration</h4>
@@ -427,12 +440,14 @@ bootloader image - <strong>Type</strong>: Boolean -
 <strong>Default</strong>: false - <strong>Description</strong>: When
 enabled, the bootloader image will be cryptographically signed using the
 configured signing key.</p>
-<p><strong>ML-DSA-87 public key path</strong>: Path to the ML-DSA-87
-public key (visible only when ML-DSA-87 is selected) -
+<p><strong>ML-DSA public key path</strong>: Path to the ML-DSA
+public key (visible only when any ML-DSA algorithm is selected) -
 <strong>Type</strong>: String (file path) - <strong>Default</strong>:
-../keys/ml_dsa_key_public.der - <strong>Description</strong>: Path to
-the ML-DSA-87 public key (.der) to be embedded in the bootloader for
-image signature verification. Path is relative to the bootloader
+../keys/ml_dsa_87_key_public.der - <strong>Description</strong>: Path to
+the ML-DSA public key (.der) to be embedded in the bootloader for
+image signature verification. The key must match the selected ML-DSA level
+(ML-DSA-87: 2592 bytes, ML-DSA-65: 1952 bytes, ML-DSA-44: 1312 bytes).
+Path is relative to the bootloader
 project directory (proj_bootloader/). The Makefile uses
 edgeprotecttools convert-key to generate a C array from this key at
 build time.</p>
@@ -494,11 +509,11 @@ management.</p>
 application - <strong>Type</strong>: String - <strong>Default</strong>:
 App_0 - <strong>Description</strong>: Boot record information used for
 measured boot and attestation purposes.</p>
-<p><strong>ML-DSA-87 signing key path</strong>: Path to the ML-DSA-87
-private key for this application (visible only when ML-DSA-87 is
+<p><strong>ML-DSA signing key path</strong>: Path to the ML-DSA
+private key for this application (visible only when any ML-DSA algorithm is
 selected) - <strong>Type</strong>: String (file path) -
-<strong>Default</strong>: ../../../../keys/ml_dsa_key_private.der -
-<strong>Description</strong>: Path to the ML-DSA-87 private key (.der)
+<strong>Default</strong>: ../../../../keys/ml_dsa_87_key_private.der -
+<strong>Description</strong>: Path to the ML-DSA private key (.der)
 used by SignerCombiner for signing this application image. Path is
 relative to the SignerCombiner JSON file location.</p>
 <h4 id="primary-slot-configuration">Primary Slot Configuration</h4>
@@ -521,12 +536,12 @@ slot - <strong>Type</strong>: Boolean checkbox -
 <strong>Default</strong>: Checked for secure applications -
 <strong>Description</strong>: When checked, configures the primary slot
 for secure memory access.</p>
-<h3 id="ml-dsa-87-build-integration">ML-DSA-87 Build Integration</h3>
-<p>When ML-DSA-87 is selected as the signature verification algorithm,
+<h3 id="ml-dsa-build-integration">ML-DSA Build Integration</h3>
+<p>When any ML-DSA algorithm (ML-DSA-87, ML-DSA-65, or ML-DSA-44) is selected as the signature verification algorithm,
 the following build-time processing occurs:</p>
 <h4 id="wolfssl-integration">WolfSSL Integration</h4>
 <p>The bootloader Makefile includes a minimal subset of WolfSSL
-(ifx-wolfcrypto) for ML-DSA-87 signature verification:</p>
+(ifx-wolfcrypto) for ML-DSA signature verification:</p>
 <ul>
 <li><code>wolfcrypt/src/dilithium.c</code> — ML-DSA (Dilithium)
 verification implementation</li>
@@ -538,7 +553,7 @@ required by ML-DSA</li>
 prevent ModusToolbox auto-discovery of x86 assembly files. Only the
 three files above are explicitly added to <code>SOURCES</code>.</p>
 <h4 id="public-key-auto-generation">Public Key Auto-Generation</h4>
-<p>The ML-DSA-87 public key is converted from DER format to a C array at
+<p>The ML-DSA public key is converted from DER format to a C array at
 build time using the Make restart pattern:</p>
 <ol>
 <li>The Makefile validates that <code>MLDSA87_PUBLIC_KEY</code> is set
@@ -557,7 +572,7 @@ ECDSA</h4>
 <tr>
 <th>Aspect</th>
 <th>ECDSA P-256</th>
-<th>ML-DSA-87</th>
+<th>ML-DSA-87/65/44</th>
 </tr>
 </thead>
 <tbody>
@@ -577,9 +592,19 @@ ECDSA</h4>
 <td>WolfSSL dilithium (software)</td>
 </tr>
 <tr>
+<td>Public key size</td>
+<td>64 bytes</td>
+<td>ML-DSA-87: 2592 bytes, ML-DSA-65: 1952 bytes, ML-DSA-44: 1312 bytes</td>
+</tr>
+<tr>
 <td>Signature size</td>
 <td>~72 bytes</td>
-<td>~4627 bytes</td>
+<td>ML-DSA-87: ~4627 bytes, ML-DSA-65: ~3309 bytes, ML-DSA-44: ~2420 bytes</td>
+</tr>
+<tr>
+<td>Image hash algorithm</td>
+<td>SHA-256 (fixed, via SE DPA)</td>
+<td>Configurable: SHA-256/384/512 (SHA-384/512 via MX Crypto HW)</td>
 </tr>
 <tr>
 <td>Protected TLV tag 0x77</td>
@@ -589,13 +614,13 @@ ECDSA</h4>
 <tr>
 <td>SignerCombiner <code>"sha"</code></td>
 <td>Not specified (default)</td>
-<td><code>"sha256"</code> (explicit)</td>
+<td>Configurable: <code>"sha256"</code>, <code>"sha384"</code>, or <code>"sha512"</code></td>
 </tr>
 </tbody>
 </table>
 <h4 id="ml-dsa-drc-warnings">DRC Warnings</h4>
-<p>The personality generates a warning when ML-DSA-87 is combined with
-image encryption: "ML-DSA-87 signature verification with image
+<p>The personality generates a warning when any ML-DSA algorithm is combined with
+image encryption: "ML-DSA signature verification with image
 encryption has not been validated. Use at your own risk."</p>
 <h3 id="design-rule-checking-drc">6. Design Rule Checking (DRC)</h3>
 <p>The personality includes comprehensive validation through Design Rule
@@ -832,7 +857,7 @@ with conditional macro definitions.</p>
 <p><strong>Security and Validation Features</strong>:</p>
 <div class="sourceCode" id="cb5"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="co">/* Security and Validation Configuration */</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#define MCUBOOT_SIGN_EC256 </span><span class="op">(</span><span class="dv">1</span><span class="op">)</span><span class="pp">              </span><span class="co">// ECDSA P-256 signature validation (default)</span></span>
-<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#define MCUBOOT_SIGN_MLDSA87 </span><span class="op">(</span><span class="dv">1</span><span class="op">)</span><span class="pp">            </span><span class="co">// ML-DSA-87 signature validation (post-quantum)</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#define MCUBOOT_SIGN_MLDSA87 </span><span class="op">(</span><span class="dv">1</span><span class="op">)</span><span class="pp">            </span><span class="co">// ML-DSA signature validation (ML-DSA-87/65/44)</span></span>
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="pp">#define MCUBOOT_ENCRYPT_AES256 </span><span class="op">(</span><span class="dv">1</span><span class="op">)</span><span class="pp">          </span><span class="co">// AES-256 encryption support</span></span>
 <span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a><span class="pp">#define MCUBOOT_HW_ROLLBACK_PROT </span><span class="op">(</span><span class="dv">1</span><span class="op">)</span><span class="pp">        </span><span class="co">// Hardware rollback protection</span></span>
 <span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a><span class="pp">#define MCUBOOT_MEASURED_BOOT </span><span class="op">(</span><span class="dv">1</span><span class="op">)</span><span class="pp">           </span><span class="co">// Measured boot attestation</span></span>
@@ -885,12 +910,12 @@ class="sourceCode makefile"><code class="sourceCode makefile"><span id="cb9-1"><
 <span id="cb9-20"><a href="#cb9-20" aria-hidden="true" tabindex="-1"></a><span class="co"># Fault injection hardening components</span></span>
 <span id="cb9-21"><a href="#cb9-21" aria-hidden="true" tabindex="-1"></a><span class="dt">COMPONENTS</span><span class="ch">+=</span><span class="st">MCUBOOT_PRNG                     </span><span class="co"># PRNG for high FIH level (conditional)</span></span>
 <span id="cb9-22"><a href="#cb9-22" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-23"><a href="#cb9-23" aria-hidden="true" tabindex="-1"></a><span class="co"># ML-DSA-87 (Post-Quantum Cryptography) support (conditional on mldsa_87 algorithm)</span></span>
+<span id="cb9-23"><a href="#cb9-23" aria-hidden="true" tabindex="-1"></a><span class="co"># ML-DSA (Post-Quantum Cryptography) support (conditional on ML-DSA algorithm selection)</span></span>
 <span id="cb9-24"><a href="#cb9-24" aria-hidden="true" tabindex="-1"></a><span class="dt">USE_MLDSA87</span><span class="ch">=</span><span class="st">1</span></span>
 <span id="cb9-25"><a href="#cb9-25" aria-hidden="true" tabindex="-1"></a><span class="dt">DEFINES</span><span class="ch">+=</span><span class="st">USE_MLDSA87</span></span>
 <span id="cb9-26"><a href="#cb9-26" aria-hidden="true" tabindex="-1"></a><span class="dt">DEFINES</span><span class="ch">+=</span><span class="st">WOLFSSL_USER_SETTINGS</span></span>
 <span id="cb9-27"><a href="#cb9-27" aria-hidden="true" tabindex="-1"></a><span class="dt">COMPONENTS</span><span class="ch">+=</span><span class="st">MW_WOLFSSL</span></span>
-<span id="cb9-28"><a href="#cb9-28" aria-hidden="true" tabindex="-1"></a><span class="dt">MLDSA87_PUBLIC_KEY</span><span class="ch">=</span><span class="st">../keys/ml_dsa_key_public.der</span></span></code></pre></div>
+<span id="cb9-28"><a href="#cb9-28" aria-hidden="true" tabindex="-1"></a><span class="dt">MLDSA87_PUBLIC_KEY</span><span class="ch">=</span><span class="st">../keys/ml_dsa_87_key_public.der</span></span></code></pre></div>
 <p><strong>Conditional Logic Examples</strong>: - <strong>Security
 Counter</strong>: Added when hardware rollback protection is enabled -
 <strong>Measured Boot</strong>: Included when measured boot
@@ -1264,7 +1289,52 @@ configuration (SignerCombiner JSON) - —- = No output generated</p>
 <td><code>USE_MLDSA87=1</code><br><code>DEFINES+=USE_MLDSA87</code><br><code>DEFINES+=WOLFSSL_USER_SETTINGS</code><br><code>COMPONENTS+=MW_WOLFSSL</code><br><code>MLDSA87_PUBLIC_KEY=path</code></td>
 <td><code>#define MCUBOOT_SIGN_MLDSA87</code></td>
 <td>—-</td>
-<td><code>"signing-key": "mldsa_key.der"</code><br><code>"sha": "sha256"</code></td>
+<td><code>"signing-key": "mldsa_key.der"</code><br><code>"sha": "sha256|sha384|sha512"</code></td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td><strong>mldsa_65</strong></td>
+<td><code>USE_MLDSA87=1</code><br><code>DEFINES+=USE_MLDSA87</code><br><code>DEFINES+=WOLFSSL_USER_SETTINGS</code><br><code>COMPONENTS+=MW_WOLFSSL</code><br><code>MLDSA87_PUBLIC_KEY=path</code></td>
+<td><code>#define MCUBOOT_SIGN_MLDSA87</code></td>
+<td>—-</td>
+<td><code>"signing-key": "mldsa_key.der"</code><br><code>"sha": "sha256|sha384|sha512"</code></td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td><strong>mldsa_44</strong></td>
+<td><code>USE_MLDSA87=1</code><br><code>DEFINES+=USE_MLDSA87</code><br><code>DEFINES+=WOLFSSL_USER_SETTINGS</code><br><code>COMPONENTS+=MW_WOLFSSL</code><br><code>MLDSA87_PUBLIC_KEY=path</code></td>
+<td><code>#define MCUBOOT_SIGN_MLDSA87</code></td>
+<td>—-</td>
+<td><code>"signing-key": "mldsa_key.der"</code><br><code>"sha": "sha256|sha384|sha512"</code></td>
+</tr>
+<tr>
+<td><strong>Image hash algorithm</strong></td>
+<td>SHA-256</td>
+<td><strong>SHA-256</strong></td>
+<td><code>DEFINES+=MCUBOOT_MLDSA_HASH_ALG_ID=256</code></td>
+<td>—-</td>
+<td>—-</td>
+<td><code>"sha": "sha256"</code></td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td><strong>SHA-384</strong></td>
+<td><code>DEFINES+=MCUBOOT_MLDSA_HASH_ALG_ID=384</code></td>
+<td><code>#define PSA_WANT_ALG_SHA_384</code></td>
+<td>—-</td>
+<td><code>"sha": "sha384"</code></td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td><strong>SHA-512</strong></td>
+<td><code>DEFINES+=MCUBOOT_MLDSA_HASH_ALG_ID=512</code></td>
+<td><code>#define PSA_WANT_ALG_SHA_512</code></td>
+<td>—-</td>
+<td><code>"sha": "sha512"</code></td>
 </tr>
 <tr>
 <td><strong>Validate boot slot</strong></td>
@@ -1586,8 +1656,8 @@ keys<br><code>"encryption-public-key": "path"</code><br><code>"encryption-secret
 <td><code>"project": "name"</code><br><code>"debug_config_name": "name"</code></td>
 </tr>
 <tr>
-<td><strong>ML-DSA-87 public key path</strong></td>
-<td><code>../keys/ml_dsa_key_public.der</code></td>
+<td><strong>ML-DSA public key path</strong></td>
+<td><code>../keys/ml_dsa_87_key_public.der</code></td>
 <td>File path</td>
 <td><code>MLDSA87_PUBLIC_KEY=path</code></td>
 <td>—-</td>
@@ -1825,8 +1895,8 @@ number</p>
 <td><code>"file": "output_path"</code></td>
 </tr>
 <tr>
-<td><strong>ML-DSA-87 signing key path</strong></td>
-<td><code>../../../../keys/ml_dsa_key_private.der</code></td>
+<td><strong>ML-DSA signing key path</strong></td>
+<td><code>../../../../keys/ml_dsa_87_key_private.der</code></td>
 <td>File path</td>
 <td>—-</td>
 <td>—-</td>
@@ -2088,6 +2158,6 @@ an affiliate of Cypress Semiconductor Corporation,
 terms of the <a
 href="https://www.infineon.com/cms/en/about-infineon/company/legal/terms-of-use/software-license-agreement/">Infineon
 Software License Agreement</a>.</p>
-<p><em>Last updated: May 2026 | Document version: 1.4</em></p>
+<p><em>Last updated: June 2026 | Document version: 1.5</em></p>
 </body>
 </html>

@@ -324,7 +324,24 @@
         visible="true"
         desc="Signature algorithm used for all application image verification. Applies globally to all projects.">
       <Entry name="ECDSA with P-256" value="ecdsa_p256" visible="true" />
+      <Entry name="ML-DSA-44" value="mldsa_44" visible="true" />
+      <Entry name="ML-DSA-65" value="mldsa_65" visible="true" />
       <Entry name="ML-DSA-87" value="mldsa_87" visible="true" />
+    </ParamChoice>
+
+    <!-- Hash Algorithm for Image Verification (pre-hash / HashML-DSA) -->
+    <!-- Default tracks selected ML-DSA variant: 44->SHA-256, 65->SHA-384, 87->SHA-512 (CNSA 2.0). -->
+    <ParamChoice
+        id="image_hash_algorithm"
+        name="Image hash algorithm"
+        group="Security &amp; Cryptography"
+        default='`${sig_verify_algorithm eq &quot;mldsa_87&quot; ? &quot;sha_512&quot; : (sig_verify_algorithm eq &quot;mldsa_65&quot; ? &quot;sha_384&quot; : &quot;sha_256&quot;)}`'
+        editable="true"
+        visible="`${sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;}`"
+        desc="Hash algorithm used for image integrity verification and ML-DSA pre-hash (HashML-DSA). Must match the algorithm used by edgeprotecttools during image signing. SHA-256 is hardware-accelerated on Explorer B0. SHA-384 matches ECDSA-P384 security level. SHA-512 is recommended by CNSA 2.0 for ML-DSA-87.">
+      <Entry name="SHA-256" value="sha_256" visible="true" />
+      <Entry name="SHA-384" value="sha_384" visible="true" />
+      <Entry name="SHA-512" value="sha_512" visible="true" />
     </ParamChoice>
 
     <!-- Bootloader Configuration -->
@@ -390,13 +407,33 @@
 
     <!-- ML-DSA-87 Public Key Path (bootloader embeds this for image verification) -->
     <ParamString
-        id="mldsa_pub_key_path"
+        id="mldsa87_pub_key_path"
         name="ML-DSA-87 public key path"
         group="Bootloader Configuration"
-        default="../keys/ml_dsa_key_public.der"
+        default="../keys/ml_dsa_87_key_public.der"
         editable="true"
         visible="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`"
         desc="Path to the ML-DSA-87 public key (.der) to be embedded in bootloader for image signature verification of application images. Path is relative to the bootloader Makefile location." />
+
+    <!-- ML-DSA-65 Public Key Path (bootloader embeds this for image verification) -->
+    <ParamString
+        id="mldsa65_pub_key_path"
+        name="ML-DSA-65 public key path"
+        group="Bootloader Configuration"
+        default="../keys/ml_dsa_65_key_public.der"
+        editable="true"
+        visible="`${sig_verify_algorithm eq &quot;mldsa_65&quot;}`"
+        desc="Path to the ML-DSA-65 public key (.der) to be embedded in bootloader for image signature verification of application images. Path is relative to the bootloader Makefile location." />
+
+    <!-- ML-DSA-44 Public Key Path (bootloader embeds this for image verification) -->
+    <ParamString
+        id="mldsa44_pub_key_path"
+        name="ML-DSA-44 public key path"
+        group="Bootloader Configuration"
+        default="../keys/ml_dsa_44_key_public.der"
+        editable="true"
+        visible="`${sig_verify_algorithm eq &quot;mldsa_44&quot;}`"
+        desc="Path to the ML-DSA-44 public key (.der) to be embedded in bootloader for image signature verification of application images. Path is relative to the bootloader Makefile location." />
 
     <!-- Bootloader Base Address and Resultant Address -->
     <ParamString
@@ -545,6 +582,8 @@
         visible="false"
         desc="Algorithm used for signature verification of project $idx (derived from global setting)">
         <Entry name="ECDSA with P-256" value="ecdsa_p256" visible="true" />
+        <Entry name="ML-DSA-44" value="mldsa_44" visible="true" />
+        <Entry name="ML-DSA-65" value="mldsa_65" visible="true" />
         <Entry name="ML-DSA-87" value="mldsa_87" visible="true" />
       </ParamChoice>
 
@@ -672,13 +711,33 @@
 
       <!-- project $idx ML-DSA-87 Signing Key Path -->
       <ParamString
-        id="app$idx_mldsa_signing_key_path"
+        id="app$idx_mldsa87_signing_key_path"
         name="ML-DSA-87 signing key path"
         group="Project $idx Configuration/Build &amp; Deployment"
-        default="../../../../keys/ml_dsa_key_private.der"
+        default="../../../../keys/ml_dsa_87_key_private.der"
         editable="true"
         visible="`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`"
         desc="Path to the ML-DSA-87 private key (.der) for SignerCombiner signing of project $idx" />
+
+      <!-- project $idx ML-DSA-65 Signing Key Path -->
+      <ParamString
+        id="app$idx_mldsa65_signing_key_path"
+        name="ML-DSA-65 signing key path"
+        group="Project $idx Configuration/Build &amp; Deployment"
+        default="../../../../keys/ml_dsa_65_key_private.der"
+        editable="true"
+        visible="`${sig_verify_algorithm eq &quot;mldsa_65&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`"
+        desc="Path to the ML-DSA-65 private key (.der) for SignerCombiner signing of project $idx" />
+
+      <!-- project $idx ML-DSA-44 Signing Key Path -->
+      <ParamString
+        id="app$idx_mldsa44_signing_key_path"
+        name="ML-DSA-44 signing key path"
+        group="Project $idx Configuration/Build &amp; Deployment"
+        default="../../../../keys/ml_dsa_44_key_private.der"
+        editable="true"
+        visible="`${sig_verify_algorithm eq &quot;mldsa_44&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`"
+        desc="Path to the ML-DSA-44 private key (.der) for SignerCombiner signing of project $idx" />
 
       <ParamString
         id="app$idx_data_encryption_key_path"
@@ -2172,6 +2231,20 @@
     <DRC type="WARNING" text="Project 3: RAM load is enabled but no RAM load region is selected. Please select a memory region." condition="`${(3 &lt; image_count) &amp;&amp; app3_ram_load eq true &amp;&amp; app3_ram_load_region eq &quot;&quot;}`" />
     <DRC type="WARNING" text="Project 4: RAM load is enabled but no RAM load region is selected. Please select a memory region." condition="`${(4 &lt; image_count) &amp;&amp; app4_ram_load eq true &amp;&amp; app4_ram_load_region eq &quot;&quot;}`" />
 
+    <!-- SMIF RAM Load DRCs - SMIF memory (external flash) is not supported for RAM load -->
+    <DRC type="INFO" text="Project 0: RAM load region is set to SMIF. Please make sure that serial RAM memory has been configured correctly for the used SMIF block(not configured by default)" condition="`${app0_ram_load eq true &amp;&amp; app0_ram_load_region ne &quot;&quot; &amp;&amp; (app0_ram_load_memory_type eq &quot;SMIF0MEM0&quot; || app0_ram_load_memory_type eq &quot;SMIF0MEM1&quot; || app0_ram_load_memory_type eq &quot;SMIF0MEM2&quot; || app0_ram_load_memory_type eq &quot;SMIF0MEM3&quot; || app0_ram_load_memory_type eq &quot;SMIF1MEM0&quot; || app0_ram_load_memory_type eq &quot;SMIF1MEM1&quot; || app0_ram_load_memory_type eq &quot;SMIF1MEM2&quot; || app0_ram_load_memory_type eq &quot;SMIF1MEM3&quot;)}`" />
+    <DRC type="INFO" text="Project 1: RAM load region is set to SMIF. Please make sure that serial RAM memory has been configured correctly for the used SMIF block(not configured by default)" condition="`${(1 &lt; image_count) &amp;&amp; app1_ram_load eq true &amp;&amp; app1_ram_load_region ne &quot;&quot; &amp;&amp; (app1_ram_load_memory_type eq &quot;SMIF0MEM0&quot; || app1_ram_load_memory_type eq &quot;SMIF0MEM1&quot; || app1_ram_load_memory_type eq &quot;SMIF0MEM2&quot; || app1_ram_load_memory_type eq &quot;SMIF0MEM3&quot; || app1_ram_load_memory_type eq &quot;SMIF1MEM0&quot; || app1_ram_load_memory_type eq &quot;SMIF1MEM1&quot; || app1_ram_load_memory_type eq &quot;SMIF1MEM2&quot; || app1_ram_load_memory_type eq &quot;SMIF1MEM3&quot;)}`" />
+    <DRC type="INFO" text="Project 2: RAM load region is set to SMIF. Please make sure that serial RAM memory has been configured correctly for the used SMIF block(not configured by default)" condition="`${(2 &lt; image_count) &amp;&amp; app2_ram_load eq true &amp;&amp; app2_ram_load_region ne &quot;&quot; &amp;&amp; (app2_ram_load_memory_type eq &quot;SMIF0MEM0&quot; || app2_ram_load_memory_type eq &quot;SMIF0MEM1&quot; || app2_ram_load_memory_type eq &quot;SMIF0MEM2&quot; || app2_ram_load_memory_type eq &quot;SMIF0MEM3&quot; || app2_ram_load_memory_type eq &quot;SMIF1MEM0&quot; || app2_ram_load_memory_type eq &quot;SMIF1MEM1&quot; || app2_ram_load_memory_type eq &quot;SMIF1MEM2&quot; || app2_ram_load_memory_type eq &quot;SMIF1MEM3&quot;)}`" />
+    <DRC type="INFO" text="Project 3: RAM load region is set to SMIF. Please make sure that serial RAM memory has been configured correctly for the used SMIF block(not configured by default)" condition="`${(3 &lt; image_count) &amp;&amp; app3_ram_load eq true &amp;&amp; app3_ram_load_region ne &quot;&quot; &amp;&amp; (app3_ram_load_memory_type eq &quot;SMIF0MEM0&quot; || app3_ram_load_memory_type eq &quot;SMIF0MEM1&quot; || app3_ram_load_memory_type eq &quot;SMIF0MEM2&quot; || app3_ram_load_memory_type eq &quot;SMIF0MEM3&quot; || app3_ram_load_memory_type eq &quot;SMIF1MEM0&quot; || app3_ram_load_memory_type eq &quot;SMIF1MEM1&quot; || app3_ram_load_memory_type eq &quot;SMIF1MEM2&quot; || app3_ram_load_memory_type eq &quot;SMIF1MEM3&quot;)}`" />
+    <DRC type="INFO" text="Project 4: RAM load region is set to SMIF. Please make sure that serial RAM memory has been configured correctly for the used SMIF block(not configured by default)" condition="`${(4 &lt; image_count) &amp;&amp; app4_ram_load eq true &amp;&amp; app4_ram_load_region ne &quot;&quot; &amp;&amp; (app4_ram_load_memory_type eq &quot;SMIF0MEM0&quot; || app4_ram_load_memory_type eq &quot;SMIF0MEM1&quot; || app4_ram_load_memory_type eq &quot;SMIF0MEM2&quot; || app4_ram_load_memory_type eq &quot;SMIF0MEM3&quot; || app4_ram_load_memory_type eq &quot;SMIF1MEM0&quot; || app4_ram_load_memory_type eq &quot;SMIF1MEM1&quot; || app4_ram_load_memory_type eq &quot;SMIF1MEM2&quot; || app4_ram_load_memory_type eq &quot;SMIF1MEM3&quot;)}`" />
+
+    <!-- RRAM RAM Load DRCs - RRAM is non-volatile memory and cannot be used for RAM load -->
+    <DRC type="ERROR" text="Project 0: RAM load region is set to RRAM. RRAM is non-volatile memory and cannot be used as a RAM load target." condition="`${app0_ram_load eq true &amp;&amp; app0_ram_load_region ne &quot;&quot; &amp;&amp; app0_ram_load_memory_type eq &quot;RRAM&quot;}`" />
+    <DRC type="ERROR" text="Project 1: RAM load region is set to RRAM. RRAM is non-volatile memory and cannot be used as a RAM load target." condition="`${(1 &lt; image_count) &amp;&amp; app1_ram_load eq true &amp;&amp; app1_ram_load_region ne &quot;&quot; &amp;&amp; app1_ram_load_memory_type eq &quot;RRAM&quot;}`" />
+    <DRC type="ERROR" text="Project 2: RAM load region is set to RRAM. RRAM is non-volatile memory and cannot be used as a RAM load target." condition="`${(2 &lt; image_count) &amp;&amp; app2_ram_load eq true &amp;&amp; app2_ram_load_region ne &quot;&quot; &amp;&amp; app2_ram_load_memory_type eq &quot;RRAM&quot;}`" />
+    <DRC type="ERROR" text="Project 3: RAM load region is set to RRAM. RRAM is non-volatile memory and cannot be used as a RAM load target." condition="`${(3 &lt; image_count) &amp;&amp; app3_ram_load eq true &amp;&amp; app3_ram_load_region ne &quot;&quot; &amp;&amp; app3_ram_load_memory_type eq &quot;RRAM&quot;}`" />
+    <DRC type="ERROR" text="Project 4: RAM load region is set to RRAM. RRAM is non-volatile memory and cannot be used as a RAM load target." condition="`${(4 &lt; image_count) &amp;&amp; app4_ram_load eq true &amp;&amp; app4_ram_load_region ne &quot;&quot; &amp;&amp; app4_ram_load_memory_type eq &quot;RRAM&quot;}`" />
+
     <!-- Swap Mode Region DRCs -->
     <DRC type="WARNING" text="Swap upgrade mode is enabled but no swap status region is selected. Please select a memory region for swap status." condition="`${upgrade_mode eq &quot;swap&quot; &amp;&amp; swap_status_region eq &quot;&quot;}`" />
     <DRC type="WARNING" text="Swap upgrade mode is enabled but no scratch region is selected. Please select a memory region for scratch area." condition="`${upgrade_mode eq &quot;swap&quot; &amp;&amp; scratch_region eq &quot;&quot;}`" />
@@ -2187,8 +2260,17 @@
     <!-- Bootloader SRAM Code Region  -->
     <DRC type="WARNING" text="Bootloader SRAM Code Region has to have at least 0x8000 ofset from the start" condition="`${(bootloader_sram_code_var_offset &lt; 0x8000) &amp;&amp; bootloader_sram_code_region_MEMORY_PLACED}`" />
 
-    <!-- ML-DSA-87 + Encryption Warning -->
+    <!-- ML-DSA + Encryption Warning -->
     <DRC type="WARNING" text="ML-DSA-87 signature verification with image encryption has not been validated. Use at your own risk." condition="`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; image_encryption_enabled}`" />
+    <DRC type="WARNING" text="ML-DSA-65 signature verification with image encryption has not been validated. Use at your own risk." condition="`${sig_verify_algorithm eq &quot;mldsa_65&quot; &amp;&amp; image_encryption_enabled}`" />
+    <DRC type="WARNING" text="ML-DSA-44 signature verification with image encryption has not been validated. Use at your own risk." condition="`${sig_verify_algorithm eq &quot;mldsa_44&quot; &amp;&amp; image_encryption_enabled}`" />
+
+    <!-- ML-DSA Hash Algorithm Recommendations -->
+    <DRC type="INFO" text="ML-DSA-87 is selected with SHA-256. CNSA 2.0 recommends SHA-512 for ML-DSA-87 security level." condition="`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; image_hash_algorithm eq &quot;sha_256&quot;}`" />
+    <DRC type="INFO" text="ML-DSA-65 is selected with SHA-256. SHA-384 is recommended to match ECDSA-P384 security level." condition="`${sig_verify_algorithm eq &quot;mldsa_65&quot; &amp;&amp; image_hash_algorithm eq &quot;sha_256&quot;}`" />
+
+    <!-- ML-DSA requires validation: fail fast on misconfiguration -->
+    <DRC type="ERROR" text="ML-DSA signature verification is selected but both 'Validate boot slot' and 'Validate upgrade slot' are disabled. ML-DSA embeds a public key and requires at least one validation slot enabled. Enable 'Validate boot slot' and/or 'Validate upgrade slot' (and provide the ML-DSA public key), or select 'ECDSA with P-256'." condition="`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; !validate_boot_slot &amp;&amp; !validate_upgrade_slot}`" />
   </DRCs>
 
   <ConfigFirmware>
@@ -2468,6 +2550,8 @@
         <Line value="/* Application `${$idx + 1}` Security Configuration */" include="`${$idx == 0 ? true : $idx &lt; image_count}`" />
         <Line value="#define MCUBOOT_APP`${$idx + 1}`_KEY_SOURCE_PROVISIONED" include="`${($idx == 0 ? true : $idx &lt; image_count) &amp;&amp; app$idx_sig_verify_algo_provisioned eq &quot;ecdsa_p256&quot;}`" />
         <Line value="#define MCUBOOT_APP`${$idx + 1}`_SIG_VERIFY_ALGO_PROVISIONED_P256" include="`${($idx == 0 ? true : $idx &lt; image_count) &amp;&amp; app$idx_sig_verify_algo_provisioned eq &quot;ecdsa_p256&quot;}`" />
+        <Line value="#define MCUBOOT_APP`${$idx + 1}`_SIG_VERIFY_ALGO_MLDSA44" include="`${($idx == 0 ? true : $idx &lt; image_count) &amp;&amp; app$idx_sig_verify_algo_provisioned eq &quot;mldsa_44&quot;}`" />
+        <Line value="#define MCUBOOT_APP`${$idx + 1}`_SIG_VERIFY_ALGO_MLDSA65" include="`${($idx == 0 ? true : $idx &lt; image_count) &amp;&amp; app$idx_sig_verify_algo_provisioned eq &quot;mldsa_65&quot;}`" />
         <Line value="#define MCUBOOT_APP`${$idx + 1}`_SIG_VERIFY_ALGO_MLDSA87" include="`${($idx == 0 ? true : $idx &lt; image_count) &amp;&amp; app$idx_sig_verify_algo_provisioned eq &quot;mldsa_87&quot;}`" />
         <Line value="#define MCUBOOT_APP`${$idx + 1}`_KEY_ENC_ALGO_PROVISIONED_P256" include="`${($idx == 0 ? true : $idx &lt; image_count) &amp;&amp; app$idx_key_encrypt_algo_provisioned eq &quot;ecies_p256&quot;}`" />
 
@@ -2528,6 +2612,8 @@
       <!-- Global Signature Algorithm Configuration -->
       <Line value="/* Global Signature Verification Algorithm */" />
       <Line value="#define MCUBOOT_SIGN_EC256" include="`${sig_verify_algorithm eq &quot;ecdsa_p256&quot;}`" />
+      <Line value="#define MCUBOOT_SIGN_MLDSA44" include="`${sig_verify_algorithm eq &quot;mldsa_44&quot;}`" />
+      <Line value="#define MCUBOOT_SIGN_MLDSA65" include="`${sig_verify_algorithm eq &quot;mldsa_65&quot;}`" />
       <Line value="#define MCUBOOT_SIGN_MLDSA87" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`" />
       <Line value="" />
 
@@ -2652,7 +2738,27 @@
       <Line value="DEFINES+=WOLFSSL_USER_SETTINGS" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`" />
       <Line value="COMPONENTS+=MW_WOLFSSL" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`" />
       <Line value="# ML-DSA public key path (relative to this file's directory)" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`" />
-      <Line value="MLDSA87_PUBLIC_KEY=`${mldsa_pub_key_path}`" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`" />
+      <Line value="MLDSA87_PUBLIC_KEY=`${mldsa87_pub_key_path}`" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`" />
+      <Line value="" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot;}`" />
+      <Line value="# ML-DSA-65 (Post-Quantum Cryptography) support" include="`${sig_verify_algorithm eq &quot;mldsa_65&quot;}`" />
+      <Line value="USE_MLDSA65=1" include="`${sig_verify_algorithm eq &quot;mldsa_65&quot;}`" />
+      <Line value="DEFINES+=USE_MLDSA65" include="`${sig_verify_algorithm eq &quot;mldsa_65&quot;}`" />
+      <Line value="DEFINES+=WOLFSSL_USER_SETTINGS" include="`${sig_verify_algorithm eq &quot;mldsa_65&quot;}`" />
+      <Line value="COMPONENTS+=MW_WOLFSSL" include="`${sig_verify_algorithm eq &quot;mldsa_65&quot;}`" />
+      <Line value="# ML-DSA-65 public key path (relative to this file's directory)" include="`${sig_verify_algorithm eq &quot;mldsa_65&quot;}`" />
+      <Line value="MLDSA65_PUBLIC_KEY=`${mldsa65_pub_key_path}`" include="`${sig_verify_algorithm eq &quot;mldsa_65&quot;}`" />
+      <Line value="" include="`${sig_verify_algorithm eq &quot;mldsa_65&quot;}`" />
+      <Line value="# ML-DSA-44 (Post-Quantum Cryptography) support" include="`${sig_verify_algorithm eq &quot;mldsa_44&quot;}`" />
+      <Line value="USE_MLDSA44=1" include="`${sig_verify_algorithm eq &quot;mldsa_44&quot;}`" />
+      <Line value="DEFINES+=USE_MLDSA44" include="`${sig_verify_algorithm eq &quot;mldsa_44&quot;}`" />
+      <Line value="DEFINES+=WOLFSSL_USER_SETTINGS" include="`${sig_verify_algorithm eq &quot;mldsa_44&quot;}`" />
+      <Line value="COMPONENTS+=MW_WOLFSSL" include="`${sig_verify_algorithm eq &quot;mldsa_44&quot;}`" />
+      <Line value="# ML-DSA-44 public key path (relative to this file's directory)" include="`${sig_verify_algorithm eq &quot;mldsa_44&quot;}`" />
+      <Line value="MLDSA44_PUBLIC_KEY=`${mldsa44_pub_key_path}`" include="`${sig_verify_algorithm eq &quot;mldsa_44&quot;}`" />
+      <Line value="" />
+      <Line value="# Image hash algorithm for ML-DSA pre-hash (HashML-DSA)" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;}`" />
+      <Line value="DEFINES+=MCUBOOT_MLDSA_HASH_ALG_ID=384" include="`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; image_hash_algorithm eq &quot;sha_384&quot;}`" />
+      <Line value="DEFINES+=MCUBOOT_MLDSA_HASH_ALG_ID=512" include="`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; image_hash_algorithm eq &quot;sha_512&quot;}`" />
     </ConfigFile>
 
     <!-- Generate bootloader_linker_config.mk -->
@@ -2732,14 +2838,23 @@
         <!-- ECDSA signing key -->
         <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_signature_priv_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; validate_boot_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
         <!-- ML-DSA-87 signing key -->
-        <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_mldsa_signing_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; validate_boot_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
-        <Line value="                            &quot;sha&quot; : &quot;sha256&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_mldsa87_signing_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; validate_boot_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
+        <!-- ML-DSA-65 signing key -->
+        <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_mldsa65_signing_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_65&quot; &amp;&amp; validate_boot_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
+        <!-- ML-DSA-44 signing key -->
+        <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_mldsa44_signing_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_44&quot; &amp;&amp; validate_boot_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
+        <!-- ML-DSA image hash algorithm (from personality image_hash_algorithm setting) -->
+        <Line value="                            &quot;sha&quot; : &quot;sha256&quot;," include='`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; image_hash_algorithm eq &quot;sha_256&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <Line value="                            &quot;sha&quot; : &quot;sha384&quot;," include='`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; image_hash_algorithm eq &quot;sha_384&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <Line value="                            &quot;sha&quot; : &quot;sha512&quot;," include='`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; image_hash_algorithm eq &quot;sha_512&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
         <!-- ECDSA protected TLV with provisioned key ID -->
         <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x77&quot;, &quot;value&quot;: &quot;`${app$idx_signature_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; validate_boot_slot eq true &amp;&amp; !(image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption") ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
         <!-- SE RT encryption KEK ID and KDF (ECDSA) -->
         <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x77&quot;, &quot;value&quot;: &quot;`${app$idx_signature_key_id}`&quot; }, { &quot;tag&quot;: &quot;0x78&quot;, &quot;value&quot;: &quot;`${key_encryption_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; validate_boot_slot eq true &amp;&amp; image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
-        <!-- SE RT encryption KEK ID (ML-DSA-87: no tag 0x77 since key is file-based, not SE-provisioned) -->
+        <!-- SE RT encryption KEK ID (ML-DSA: no tag 0x77 since key is file-based, not SE-provisioned) -->
         <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x78&quot;, &quot;value&quot;: &quot;`${key_encryption_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; validate_boot_slot eq true &amp;&amp; image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x78&quot;, &quot;value&quot;: &quot;`${key_encryption_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;mldsa_65&quot; &amp;&amp; validate_boot_slot eq true &amp;&amp; image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x78&quot;, &quot;value&quot;: &quot;`${key_encryption_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;mldsa_44&quot; &amp;&amp; validate_boot_slot eq true &amp;&amp; image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
         <Line value="                            &quot;kdf&quot; : &quot;KBKDFCMAC&quot;," include='`${image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
         <Line value="                            &quot;security-counter&quot; : &quot;`${app$idx_hw_rollback_value}`&quot;," include='`${hw_rollback_protection eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
 
@@ -2911,14 +3026,22 @@
         <!-- ECDSA signing key -->
         <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_signature_priv_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; validate_upgrade_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
         <!-- ML-DSA-87 signing key -->
-        <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_mldsa_signing_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; validate_upgrade_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
+        <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_mldsa87_signing_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; validate_upgrade_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
         <Line value="                            &quot;sha&quot; : &quot;sha256&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <!-- ML-DSA-65 signing key -->
+        <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_mldsa65_signing_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_65&quot; &amp;&amp; validate_upgrade_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
+        <Line value="                            &quot;sha&quot; : &quot;sha256&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_65&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <!-- ML-DSA-44 signing key -->
+        <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_mldsa44_signing_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_44&quot; &amp;&amp; validate_upgrade_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
+        <Line value="                            &quot;sha&quot; : &quot;sha256&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_44&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
         <!-- ECDSA protected TLV with provisioned key ID -->
         <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x77&quot;, &quot;value&quot;: &quot;`${app$idx_signature_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; validate_upgrade_slot eq true &amp;&amp; !(image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption") ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
         <!-- SE RT encryption KEK ID and KDF (ECDSA) -->
         <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x77&quot;, &quot;value&quot;: &quot;`${app$idx_signature_key_id}`&quot; }, { &quot;tag&quot;: &quot;0x78&quot;, &quot;value&quot;: &quot;`${key_encryption_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; validate_upgrade_slot eq true &amp;&amp; image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
-        <!-- SE RT encryption KEK ID (ML-DSA-87: no tag 0x77 since key is file-based, not SE-provisioned) -->
+        <!-- SE RT encryption KEK ID (ML-DSA: no tag 0x77 since key is file-based, not SE-provisioned) -->
         <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x78&quot;, &quot;value&quot;: &quot;`${key_encryption_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; validate_upgrade_slot eq true &amp;&amp; image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x78&quot;, &quot;value&quot;: &quot;`${key_encryption_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;mldsa_65&quot; &amp;&amp; validate_upgrade_slot eq true &amp;&amp; image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x78&quot;, &quot;value&quot;: &quot;`${key_encryption_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;mldsa_44&quot; &amp;&amp; validate_upgrade_slot eq true &amp;&amp; image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
         <Line value="                            &quot;kdf&quot; : &quot;KBKDFCMAC&quot;," include='`${image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption" &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
         <Line value="                            &quot;security-counter&quot; : &quot;`${app$idx_hw_rollback_value}`&quot;," include='`${hw_rollback_protection eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
 

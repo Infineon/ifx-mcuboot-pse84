@@ -38,8 +38,11 @@ For more information on how to use the Edge Protect Bootloader Solution Personal
 
 ### Image Authentication
 - **ECDSA** - P-256 elliptic curve signatures via SE RT services.
-- **ML-DSA-87** - Post-quantum lattice-based signatures (FIPS 204). Provides quantum-resistant image authentication as an alternative to ECDSA. Configurable through the Device Configurator personality (select "ML-DSA-87" in the Signature Verification Algorithm dropdown).
-- **Hash Verification** - SHA-256 integrity check via SE RT services.
+- **ML-DSA-87** - Post-quantum lattice-based signatures (FIPS 204, security category 5). Recommended with SHA-512 per CNSA 2.0.
+- **ML-DSA-65** - Post-quantum lattice-based signatures (FIPS 204, security category 3). Recommended with SHA-384.
+- **ML-DSA-44** - Post-quantum lattice-based signatures (FIPS 204, security category 2). Suitable for resource-constrained deployments.
+- **Configurable Image Hash** - SHA-256 (default), SHA-384, or SHA-512 for ML-DSA pre-hash (HashML-DSA). Selectable via Device Configurator.
+- **Hash Verification** - SHA-256 integrity check via SE RT services (ECDSA). SHA-384/512 via MX Crypto hardware (ML-DSA).
 
 ### Image Encryption
 - **AES Encryption** - AES-128 symmetric encryption.
@@ -56,7 +59,8 @@ For more information on how to use the Edge Protect Bootloader Solution Personal
 ### Extra features
 - **SE RAMApp Staging** - Staging of RAM applications for boot code.
 - **Dependency check** - Enables coordinated multi-image updates by validating version dependencies between different firmware images before allowing upgrades.
-- **Configurable Signature Algorithm** - Switch between ECDSA-P256 and ML-DSA-87 via Device Configurator without code changes.
+- **Configurable Signature Algorithm** - Switch between ECDSA-P256, ML-DSA-87, ML-DSA-65, and ML-DSA-44 via Device Configurator without code changes.
+- **Configurable Hash Algorithm** - Select SHA-256, SHA-384, or SHA-512 for ML-DSA image verification via Device Configurator.
 
 
 ## Platform Support
@@ -252,9 +256,20 @@ For detailed information on the Edge Protect Bootloader Solution personality and
 
 2. **Select signature verification algorithm** - Choose the algorithm for image signature verification:
    - `ecdsa_p256` (default) — ECDSA P-256 with hardware-provisioned keys in the Secure Element
-   - `mldsa_87` — ML-DSA-87 (FIPS 204) post-quantum signatures with file-based keys embedded in the bootloader
+   - `mldsa_87` — ML-DSA-87 (FIPS 204, category 5) post-quantum signatures
+   - `mldsa_65` — ML-DSA-65 (FIPS 204, category 3) post-quantum signatures
+   - `mldsa_44` — ML-DSA-44 (FIPS 204, category 2) post-quantum signatures
 
    ![Select Signature Verification Algorithm](images/image-9_1.png)
+
+3. **Select image hash algorithm** (ML-DSA only) — When an ML-DSA algorithm is selected, choose the hash algorithm for image integrity verification and ML-DSA pre-hash:
+   - `SHA-256` (default) — Hardware-accelerated, backward-compatible
+   - `SHA-384` — Recommended for ML-DSA-65 (matches ECDSA-P384 security level)
+   - `SHA-512` — Recommended for ML-DSA-87 per CNSA 2.0
+
+   ![Select Image Hash Algorithm](images/image-9_2.png)
+
+   > **Note:** This setting is only visible when an ML-DSA signature algorithm is selected. For ECDSA, SHA-256 is always used.
 
 3. **Configure signing keys** — depending on the selected algorithm:
 
@@ -263,10 +278,18 @@ For detailed information on the Edge Protect Bootloader Solution personality and
    ![Set Common Key](images/image-10.png)
 
    **For ML-DSA-87:**
-   - Set the **ML-DSA-87 public key path** — path to the public key (`.der` format), relative to the bootloader project directory (`proj_bootloader/`). Default: `../keys/ml_dsa_key_public.der`. This key is embedded in the bootloader binary at build time.
-   - Set the **ML-DSA-87 signing key path** for each application image — path to the private key (`.der` format) used by SignerCombiner. This path is relative to the SignerCombiner JSON file location. Default: `../../../../keys/ml_dsa_key_private.der`.
+   - Set the **ML-DSA-87 public key path** — path to the public key (`.der` format), relative to the bootloader project directory (`proj_bootloader/`). Default: `../keys/ml_dsa_87_key_public.der`. This key is embedded in the bootloader binary at build time.
+   - Set the **ML-DSA-87 signing key path** for each application image — path to the private key (`.der` format) used by SignerCombiner. This path is relative to the SignerCombiner JSON file location. Default: `../../../../keys/ml_dsa_87_key_private.der`.
 
-   ![Set ML-DSA-87 Keys](images/image-10_1.png)
+   **For ML-DSA-65:**
+   - Set the **ML-DSA-65 public key path** — same format as ML-DSA-87.
+   - Set the **ML-DSA-65 signing key path** for each application image.
+
+   **For ML-DSA-44:**
+   - Set the **ML-DSA-44 public key path** — same format as ML-DSA-87.
+   - Set the **ML-DSA-44 signing key path** for each application image.
+
+   ![Set ML-DSA Keys](images/image-10_1.png)
 
 4. **Save the personality**.
 

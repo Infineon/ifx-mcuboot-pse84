@@ -6,6 +6,8 @@ platform support for Infineon microcontrollers.
 
 ### What's Included?
 * Image validation with EC256 key.
+* Image validation with ML-DSA-87, ML-DSA-65, and ML-DSA-44 post-quantum signatures.
+* Configurable image hash algorithm (SHA-256, SHA-384, SHA-512) for ML-DSA.
 * Up to 5 images support.
 * RAMload to the CM33 SRAM
 * Encrypted images with XIP on-the-fly decryption
@@ -16,6 +18,13 @@ platform support for Infineon microcontrollers.
 
 
 ### What Changed?
+#### v1.3.0
+* ML-DSA-65 and ML-DSA-44 post-quantum signature verification support
+* Configurable image hash algorithm (SHA-256/384/512) for ML-DSA pre-hash via Device Configurator
+* SHA-384/512 image hashing via MX Crypto hardware (bypassing SE firmware SHA-256-only limitation)
+* Image hash algorithm personality parameter (visible only for ML-DSA)
+* Minor fixes in personality
+
 #### v1.2.0
 * ML-DSA-87 post-quantum signature verification support
 * Configurable signature algorithm (ECDSA-P256 / ML-DSA-87) via Device Configurator
