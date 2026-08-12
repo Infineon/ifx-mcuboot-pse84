@@ -60,16 +60,27 @@ bool boot_rng_init(void)
     uint32_t rnd = 0U;
 
     do {
-        /* Prevent RND double initialization */
+        /* Prevent RND double initialization. The status is evaluated twice to
+         * defend against a single fault that flips this check from false to
+         * true: the early "already initialized" exit must be confirmed by a
+         * second, independent evaluation (BS case 1). */
         if (boot_rng_is_initialized()) {
-            ret = true;
+            ret = boot_rng_is_initialized();
             break;
         }
 
-        if (boot_trng_generate_random(&rnd)) {
+        /* Reject a zero seed: a fault that skips the TRNG read leaves rnd == 0,
+         * which would make the random delays deterministic (BS case 2). */
+        if (boot_trng_generate_random(&rnd) && (rnd != 0U)) {
             boot_rng_init_seed(rnd);
             boot_rng_initialization_done();
-            ret = true;
+
+            /* Confirm the seed was actually written and the flag set, to defend
+             * against a fault that skips boot_rng_init_seed() or
+             * boot_rng_initialization_done() (BS case 3).
+             * boot_rng_is_initialized() returns true only if prng_rnd is no
+             * longer the default seed. */
+            ret = boot_rng_is_initialized();
         } else {
             break;
         }

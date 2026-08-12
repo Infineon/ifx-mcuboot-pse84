@@ -18,6 +18,9 @@ platform support for Infineon microcontrollers.
 
 
 ### What Changed?
+#### v1.4.0
+* Fault injection hardening: PRNG seeding, bounds checks, random-delay init, return-value init
+
 #### v1.3.0
 * ML-DSA-65 and ML-DSA-44 post-quantum signature verification support
 * Configurable image hash algorithm (SHA-256/384/512) for ML-DSA pre-hash via Device Configurator

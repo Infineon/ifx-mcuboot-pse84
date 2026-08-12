@@ -40,6 +40,7 @@
 #include "bootutil_priv.h"
 #include "bootutil/bootutil_log.h"
 #include "bootutil/fault_injection_hardening.h"
+#include "boot_rng.h"
 #include "bootutil/image.h"
 #include "bootutil/ramload.h"
 #include "cleanup.h"
@@ -281,13 +282,20 @@ static void handle_invalid_app(void)
  *****************************************************************************/
 static bool run_next_app(struct boot_rsp *rsp)
 {
-    uintptr_t image_base;
-    int rc = 0;
+    uintptr_t image_base = 0U;
+    volatile int rc = -1;
 
     if (rsp != NULL) {
 #if defined(MCUBOOT_RAM_LOAD)
 #if !defined(MULTIPLE_EXECUTABLE_RAM_REGIONS)
         image_base = IMAGE_EXECUTABLE_RAM_START;
+        /* Derive the success verdict from image_base actually being set to the
+         * expected constant, instead of hardcoding rc. A fault that skips the
+         * assignment above leaves image_base == 0 (its init value), so rc stays
+         * at its error value and the device will not boot. */
+        if (IMAGE_EXECUTABLE_RAM_START == image_base) {
+            rc = 0;
+        }
 #else
         if (IS_RAM_BOOTABLE(rsp->br_hdr)) {
             BOOT_LOG_DBG(" > %s: application IS_RAM_BOOTABLE", __func__);
@@ -370,7 +378,7 @@ static bool run_next_app(struct boot_rsp *rsp)
  *****************************************************************************/
 void bootloader_init(void) {
 
-    cy_rslt_t rc = CY_RSLT_SUCCESS;
+    volatile cy_rslt_t rc = CY_RSLT_TYPE_ERROR;
 
 #if MCUBOOT_LOG_LEVEL != MCUBOOT_LOG_LEVEL_OFF
     /* Initialize the timebase for output logs */
@@ -392,6 +400,11 @@ void bootloader_init(void) {
     BOOT_LOG_INF("PSA crypto init - OK");
 #endif
 
+    /* Re-arm to the error value immediately before use, so a fault that skips
+     * platform_init() (or its result assignment) cannot leave a stale success
+     * value from an earlier step. */
+    rc = CY_RSLT_TYPE_ERROR;
+
     /* Initialize platform specific modules */
     rc = platform_init();
     if (rc != CY_RSLT_SUCCESS) {
@@ -400,9 +413,19 @@ void bootloader_init(void) {
     BOOT_LOG_INF("Platform init - OK");
 
 #ifdef FIH_ENABLE_DELAY
-    /*If random delay is used in FIH APIs then
-     * fih_delay must be initialized */
+    /* If random delay is used in FIH APIs then fih_delay must be initialized.
+     * Verify via an independent readback (boot_rng_is_initialized()) and retry
+     * once; if the PRNG is still not seeded with a non-default value, panic
+     * rather than continue with deterministic delays. */
     fih_delay_init();
+
+    if (!boot_rng_is_initialized()) {
+        fih_delay_init();
+    }
+
+    if (!boot_rng_is_initialized()) {
+        FIH_PANIC;
+    }
 #endif /* FIH_ENABLE_DELAY */
 
 }

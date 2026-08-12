@@ -46,9 +46,10 @@
 
 #define PRNG_DEFAULT_SEED  (0xB59A9242U)
 
-/* Initialize PRNG by default values
- * (32 bit numbers of Hamming distance 16 bits.) */
-static uint32_t prng_rnd;
+/* Initialize PRNG to the default seed so that a skipped/glitched
+ * boot_rng_init_seed() leaves prng_rnd at PRNG_DEFAULT_SEED, which
+ * boot_rng_is_initialized() treats as "not initialized". */
+static uint32_t prng_rnd = PRNG_DEFAULT_SEED;
 
 static bool rng_is_initialized = false;
 
@@ -78,7 +79,9 @@ uint32_t boot_rng_get_rnd_num_length(void)
  ******************************************************************************/
 bool boot_rng_is_initialized(void)
 {
-    return rng_is_initialized;
+    /* Require both the flag AND a seed that differs from the compile-time
+     * default. This makes a skipped seed store (FI) detectable by callers. */
+    return rng_is_initialized && (prng_rnd != PRNG_DEFAULT_SEED);
 }
 
 

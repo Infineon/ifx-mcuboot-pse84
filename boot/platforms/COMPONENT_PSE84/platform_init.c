@@ -296,6 +296,9 @@ cy_rslt_t platform_init(void)
 {
     cy_rslt_t rc = CY_RSLT_TYPE_ERROR;
 
+    /* A skipped SAU re-enable is fail-secure - SAU defaults keep memory Secure
+     * and NS-alias accesses fault, so the device fails to boot rather than
+     * booting insecurely. */
     sau_init();
 #if defined(COMPONENT_MCUBOOT_RNG)
     if (boot_trng_init()) {

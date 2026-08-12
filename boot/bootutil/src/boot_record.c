@@ -140,9 +140,14 @@ boot_save_boot_status(uint8_t sw_module,
     }
 
     offset = record_len - sizeof(image_hash);
-    /* The size of 'buf' has already been checked when
-     * the BOOT_RECORD TLV was read, it won't overflow.
-     */
+    /* The size of 'buf' has already been checked when the BOOT_RECORD TLV was
+     * read, it won't overflow. Redundant bounds check immediately before the
+     * write, to harden against a fault that corrupts record_len/offset after
+     * the earlier validation. */
+    if ((offset > sizeof(buf)) ||
+        (offset > (sizeof(buf) - sizeof(image_hash)))) {
+        return -1;
+    }
     (void)memcpy(buf + offset, image_hash, sizeof(image_hash));
 
     /* Add the CBOR encoded boot record to the shared data area. */
