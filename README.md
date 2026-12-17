@@ -42,6 +42,7 @@ For more information on how to use the Edge Protect Bootloader Solution Personal
 - **ML-DSA-65** - Post-quantum lattice-based signatures (FIPS 204, security category 3). Recommended with SHA-384.
 - **ML-DSA-44** - Post-quantum lattice-based signatures (FIPS 204, security category 2). Suitable for resource-constrained deployments.
 - **Configurable Image Hash** - SHA-256 (default), SHA-384, or SHA-512 for ML-DSA pre-hash (HashML-DSA). Selectable via Device Configurator.
+- **ML-DSA Signature Mode** - Pure ML-DSA (default) or HashML-DSA (FIPS 204). Selectable via Device Configurator.
 - **Hash Verification** - SHA-256 integrity check via SE RT services (ECDSA). SHA-384/512 via MX Crypto hardware (ML-DSA).
 
 ### Image Encryption
@@ -270,6 +271,12 @@ For detailed information on the Edge Protect Bootloader Solution personality and
    ![Select Image Hash Algorithm](images/image-9_2.png)
 
    > **Note:** This setting is only visible when an ML-DSA signature algorithm is selected. For ECDSA, SHA-256 is always used.
+
+   **Select ML-DSA signature mode** (ML-DSA only):
+   - `Pure ML-DSA` (default) — the image hash selected above is signed as the message (signature TLV 0x106/0x107/0x108). Requires Edge Protect Tools 3.0.0 or later (`--ml-dsa-mode pure-ml-dsa`).
+   - `HashML-DSA` — the image is signed with a SHA pre-hash (signature TLV 0x103/0x104/0x105)
+
+   > **Note:** The bootloader accepts only the signature mode it is configured for. Edge Protect Tools 3.0.0 signs in Pure mode by default; to sign for HashML-DSA with it, pass `--ml-dsa-mode hash-ml-dsa`. A design saved before this setting existed has no value for it and is regenerated with Pure ML-DSA; select `HashML-DSA` to keep signing as before.
 
 3. **Configure signing keys** — depending on the selected algorithm:
 

@@ -12,7 +12,9 @@
  * Flow:
  * 1. Image hash (SHA-256/384/512) is extracted from the PSA hash operation
  * 2. ML-DSA public key is imported into a local WolfCrypt key
- * 3. Signature is verified with wc_dilithium_verify_ctx_hash() (HashML-DSA)
+ * 3. Signature is verified with wc_dilithium_verify_ctx_hash() (HashML-DSA),
+ *    or with wc_dilithium_verify_ctx_msg() over the image hash as the
+ *    message (Pure ML-DSA, MCUBOOT_MLDSA_PURE)
  * 4. WolfCrypt key is released after use
  */
 
@@ -198,7 +200,16 @@ bootutil_mldsa_verify_sig_impl(const mldsa_params_t *params,
         goto cleanup;
     }
 
-    /* Step 3: Verify signature over the pre-computed image hash (HashML-DSA) */
+    /* Step 3: Verify signature over the pre-computed image hash */
+#if defined(MCUBOOT_MLDSA_PURE)
+    BOOT_LOG_DBG("%s verifying (Pure, " MLDSA_HASH_NAME " image digest): sig_len=%u, hash_len=%u",
+                 params->name, (unsigned)slen, (unsigned)hash_length);
+
+    wc_ret = wc_dilithium_verify_ctx_msg(sig, (word32)slen,
+                                         NULL, 0,
+                                         hash, (word32)hash_length,
+                                         (int *)&verify_res, &mldsa_key);
+#else
     BOOT_LOG_DBG("%s verifying (" MLDSA_HASH_NAME "): sig_len=%u, hash_len=%u",
                  params->name, (unsigned)slen, (unsigned)hash_length);
 
@@ -207,6 +218,7 @@ bootutil_mldsa_verify_sig_impl(const mldsa_params_t *params,
                                           MLDSA_WC_HASH_TYPE,
                                           hash, (word32)hash_length,
                                           (int *)&verify_res, &mldsa_key);
+#endif
 
     if ((wc_ret == 0) && (verify_res == 1)) {
         fih_rc = FIH_SUCCESS;

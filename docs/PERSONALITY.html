@@ -410,6 +410,17 @@ SHA-384/512 are processed via MX Crypto hardware (transparent driver),
 while SHA-256 uses the SE DPA-protected path.
 This parameter generates <code>MCUBOOT_MLDSA_HASH_ALG_ID</code> in feature_config.mk
 and configures PSA_WANT_ALG_SHA_384/512 accordingly.</p>
+<p><strong>ML-DSA signature mode</strong>: Selects the FIPS 204 signature
+mode (visible only when an ML-DSA algorithm is selected) -
+<strong>Options</strong>: HashML-DSA, Pure ML-DSA -
+<strong>Default</strong>: Pure ML-DSA - <strong>Description</strong>:
+HashML-DSA verifies a signature over a SHA pre-hash of the image
+(TLV 0x103/0x104/0x105). Pure ML-DSA verifies a signature whose message is
+the image hash selected by <em>Image hash algorithm</em>
+(TLV 0x106/0x107/0x108). Only the signature of the selected mode is
+accepted. Pure ML-DSA generates <code>MCUBOOT_MLDSA_PURE</code> in
+feature_config.mk and <code>"ml-dsa-mode": "pure-ml-dsa"</code> in the
+SignerCombiner JSON, which requires Edge Protect Tools 3.0.0 or later.</p>
 <h3 id="bootloader-application-configuration">4. Bootloader Application
 Configuration</h3>
 <h4 id="basic-configuration">Basic Configuration</h4>

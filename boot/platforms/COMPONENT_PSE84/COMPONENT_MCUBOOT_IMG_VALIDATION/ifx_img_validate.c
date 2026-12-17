@@ -84,6 +84,27 @@
 #define MLDSA_SIG_BUF_SIZE 2500u   /* ML-DSA-44 signatures are ~2420 bytes */
 #endif
 
+/* Only the signature TLV of the configured ML-DSA mode is accepted */
+#if defined(MCUBOOT_MLDSA_PURE)
+/* Pure ML-DSA signature TLVs as Edge Protect Tools writes them (same values as upstream image.h). */
+#ifndef IMAGE_TLV_MLDSA44_PURE
+#define IMAGE_TLV_MLDSA44_PURE (0x106)
+#endif
+#ifndef IMAGE_TLV_MLDSA65_PURE
+#define IMAGE_TLV_MLDSA65_PURE (0x107)
+#endif
+#ifndef IMAGE_TLV_MLDSA87_PURE
+#define IMAGE_TLV_MLDSA87_PURE (0x108)
+#endif
+#define MLDSA87_SIG_TLV    IMAGE_TLV_MLDSA87_PURE
+#define MLDSA65_SIG_TLV    IMAGE_TLV_MLDSA65_PURE
+#define MLDSA44_SIG_TLV    IMAGE_TLV_MLDSA44_PURE
+#else
+#define MLDSA87_SIG_TLV    IMAGE_TLV_MLDSA87
+#define MLDSA65_SIG_TLV    IMAGE_TLV_MLDSA65
+#define MLDSA44_SIG_TLV    IMAGE_TLV_MLDSA44
+#endif
+
 /*
  * Configurable image hash algorithm for ML-DSA pre-hash (HashML-DSA).
  * MCUBOOT_MLDSA_HASH_ALG_ID selects the hash used for both image hashing
@@ -923,13 +944,13 @@ bootutil_ifx_se_img_validate(struct enc_key_data *enc_state, int image_index,
 #if defined(MCUBOOT_SIGN_MLDSA87) || defined(MCUBOOT_SIGN_MLDSA65) || defined(MCUBOOT_SIGN_MLDSA44)
         } else if (
 #ifdef MCUBOOT_SIGN_MLDSA87
-            ((uint16_t)IMAGE_TLV_MLDSA87 == type) ||
+            ((uint16_t)MLDSA87_SIG_TLV == type) ||
 #endif
 #ifdef MCUBOOT_SIGN_MLDSA65
-            ((uint16_t)IMAGE_TLV_MLDSA65 == type) ||
+            ((uint16_t)MLDSA65_SIG_TLV == type) ||
 #endif
 #ifdef MCUBOOT_SIGN_MLDSA44
-            ((uint16_t)IMAGE_TLV_MLDSA44 == type) ||
+            ((uint16_t)MLDSA44_SIG_TLV == type) ||
 #endif
             false) {
             /* Unified ML-DSA signature handler for all levels */
@@ -957,19 +978,19 @@ bootutil_ifx_se_img_validate(struct enc_key_data *enc_state, int image_index,
 
             /* Dispatch to the appropriate ML-DSA verify function */
 #ifdef MCUBOOT_SIGN_MLDSA87
-            if ((uint16_t)IMAGE_TLV_MLDSA87 == type) {
+            if ((uint16_t)MLDSA87_SIG_TLV == type) {
                 FIH_CALL(bootutil_mldsa87_verify_sig, valid_mldsa,
                          &hash_op_mldsa, mldsa_sig_buf, (size_t)len);
             }
 #endif
 #ifdef MCUBOOT_SIGN_MLDSA65
-            if ((uint16_t)IMAGE_TLV_MLDSA65 == type) {
+            if ((uint16_t)MLDSA65_SIG_TLV == type) {
                 FIH_CALL(bootutil_mldsa65_verify_sig, valid_mldsa,
                          &hash_op_mldsa, mldsa_sig_buf, (size_t)len);
             }
 #endif
 #ifdef MCUBOOT_SIGN_MLDSA44
-            if ((uint16_t)IMAGE_TLV_MLDSA44 == type) {
+            if ((uint16_t)MLDSA44_SIG_TLV == type) {
                 FIH_CALL(bootutil_mldsa44_verify_sig, valid_mldsa,
                          &hash_op_mldsa, mldsa_sig_buf, (size_t)len);
             }

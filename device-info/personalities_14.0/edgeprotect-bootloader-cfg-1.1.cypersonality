@@ -344,6 +344,19 @@
       <Entry name="SHA-512" value="sha_512" visible="true" />
     </ParamChoice>
 
+    <!-- ML-DSA signature mode -->
+    <ParamChoice
+        id="mldsa_mode"
+        name="ML-DSA signature mode"
+        group="Security &amp; Cryptography"
+        default="pure_ml_dsa"
+        editable="true"
+        visible="`${sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;}`"
+        desc="ML-DSA signature mode (FIPS 204). HashML-DSA signs the image with a SHA pre-hash. Pure ML-DSA signs the image hash (selected by 'Image hash algorithm') as the message. Images must be signed in the same mode; images signed in the other mode are rejected.">
+      <Entry name="HashML-DSA" value="hash_ml_dsa" visible="true" />
+      <Entry name="Pure ML-DSA" value="pure_ml_dsa" visible="true" />
+    </ParamChoice>
+
     <!-- Bootloader Configuration -->
     <ParamChoice
         id="bootloader_device"
@@ -2269,6 +2282,8 @@
     <DRC type="INFO" text="ML-DSA-87 is selected with SHA-256. CNSA 2.0 recommends SHA-512 for ML-DSA-87 security level." condition="`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; image_hash_algorithm eq &quot;sha_256&quot;}`" />
     <DRC type="INFO" text="ML-DSA-65 is selected with SHA-256. SHA-384 is recommended to match ECDSA-P384 security level." condition="`${sig_verify_algorithm eq &quot;mldsa_65&quot; &amp;&amp; image_hash_algorithm eq &quot;sha_256&quot;}`" />
 
+    <DRC type="INFO" text="Pure ML-DSA images are signed with the SignerCombiner 'ml-dsa-mode' option, which requires Edge Protect Tools 3.0.0 or later." condition="`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; mldsa_mode eq &quot;pure_ml_dsa&quot;}`" />
+
     <!-- ML-DSA requires validation: fail fast on misconfiguration -->
     <DRC type="ERROR" text="ML-DSA signature verification is selected but both 'Validate boot slot' and 'Validate upgrade slot' are disabled. ML-DSA embeds a public key and requires at least one validation slot enabled. Enable 'Validate boot slot' and/or 'Validate upgrade slot' (and provide the ML-DSA public key), or select 'ECDSA with P-256'." condition="`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; !validate_boot_slot &amp;&amp; !validate_upgrade_slot}`" />
   </DRCs>
@@ -2759,6 +2774,8 @@
       <Line value="# Image hash algorithm for ML-DSA pre-hash (HashML-DSA)" include="`${sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;}`" />
       <Line value="DEFINES+=MCUBOOT_MLDSA_HASH_ALG_ID=384" include="`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; image_hash_algorithm eq &quot;sha_384&quot;}`" />
       <Line value="DEFINES+=MCUBOOT_MLDSA_HASH_ALG_ID=512" include="`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; image_hash_algorithm eq &quot;sha_512&quot;}`" />
+      <Line value="# Pure ML-DSA signature mode" include="`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; mldsa_mode eq &quot;pure_ml_dsa&quot;}`" />
+      <Line value="DEFINES+=MCUBOOT_MLDSA_PURE" include="`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; mldsa_mode eq &quot;pure_ml_dsa&quot;}`" />
     </ConfigFile>
 
     <!-- Generate bootloader_linker_config.mk -->
@@ -2847,6 +2864,8 @@
         <Line value="                            &quot;sha&quot; : &quot;sha256&quot;," include='`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; image_hash_algorithm eq &quot;sha_256&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
         <Line value="                            &quot;sha&quot; : &quot;sha384&quot;," include='`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; image_hash_algorithm eq &quot;sha_384&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
         <Line value="                            &quot;sha&quot; : &quot;sha512&quot;," include='`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; image_hash_algorithm eq &quot;sha_512&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <!-- ML-DSA signature mode; omitted for HashML-DSA so earlier Edge Protect Tools still accept the file -->
+        <Line value="                            &quot;ml-dsa-mode&quot; : &quot;pure-ml-dsa&quot;," include='`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; mldsa_mode eq &quot;pure_ml_dsa&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
         <!-- ECDSA protected TLV with provisioned key ID -->
         <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x77&quot;, &quot;value&quot;: &quot;`${app$idx_signature_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; validate_boot_slot eq true &amp;&amp; !(image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption") ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
         <!-- SE RT encryption KEK ID and KDF (ECDSA) -->
@@ -3027,13 +3046,16 @@
         <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_signature_priv_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; validate_upgrade_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
         <!-- ML-DSA-87 signing key -->
         <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_mldsa87_signing_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; validate_upgrade_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
-        <Line value="                            &quot;sha&quot; : &quot;sha256&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_87&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
         <!-- ML-DSA-65 signing key -->
         <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_mldsa65_signing_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_65&quot; &amp;&amp; validate_upgrade_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
-        <Line value="                            &quot;sha&quot; : &quot;sha256&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_65&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
         <!-- ML-DSA-44 signing key -->
         <Line value="                            &quot;signing-key&quot; : &quot;`${app$idx_mldsa44_signing_key_path}`&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_44&quot; &amp;&amp; validate_upgrade_slot eq true ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
-        <Line value="                            &quot;sha&quot; : &quot;sha256&quot;," include='`${sig_verify_algorithm eq &quot;mldsa_44&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <!-- ML-DSA image hash algorithm (from personality image_hash_algorithm setting) -->
+        <Line value="                            &quot;sha&quot; : &quot;sha256&quot;," include='`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; image_hash_algorithm eq &quot;sha_256&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <Line value="                            &quot;sha&quot; : &quot;sha384&quot;," include='`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; image_hash_algorithm eq &quot;sha_384&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <Line value="                            &quot;sha&quot; : &quot;sha512&quot;," include='`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; image_hash_algorithm eq &quot;sha_512&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
+        <!-- ML-DSA signature mode; omitted for HashML-DSA so earlier Edge Protect Tools still accept the file -->
+        <Line value="                            &quot;ml-dsa-mode&quot; : &quot;pure-ml-dsa&quot;," include='`${(sig_verify_algorithm eq &quot;mldsa_87&quot; || sig_verify_algorithm eq &quot;mldsa_65&quot; || sig_verify_algorithm eq &quot;mldsa_44&quot;) &amp;&amp; mldsa_mode eq &quot;pure_ml_dsa&quot; &amp;&amp; ($idx == 0 ? true : $idx &lt; image_count)}`' />
         <!-- ECDSA protected TLV with provisioned key ID -->
         <Line value="                            &quot;protected-tlv&quot; : [ { &quot;tag&quot;: &quot;0x77&quot;, &quot;value&quot;: &quot;`${app$idx_signature_key_id}`&quot; } ]," include='`${sig_verify_algorithm eq &quot;ecdsa_p256&quot; &amp;&amp; validate_upgrade_slot eq true &amp;&amp; !(image_encryption_enabled &amp;&amp; image_encryption eq "se_rt_encryption") ? $idx == 0 ? true : $idx &lt; image_count : false}`' />
         <!-- SE RT encryption KEK ID and KDF (ECDSA) -->

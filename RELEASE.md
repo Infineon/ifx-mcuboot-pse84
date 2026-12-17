@@ -8,6 +8,7 @@ platform support for Infineon microcontrollers.
 * Image validation with EC256 key.
 * Image validation with ML-DSA-87, ML-DSA-65, and ML-DSA-44 post-quantum signatures.
 * Configurable image hash algorithm (SHA-256, SHA-384, SHA-512) for ML-DSA.
+* Pure ML-DSA (default) or HashML-DSA signature mode; Pure ML-DSA needs Edge Protect Tools 3.0.0 or later.
 * Up to 5 images support.
 * RAMload to the CM33 SRAM
 * Encrypted images with XIP on-the-fly decryption
@@ -18,6 +19,10 @@ platform support for Infineon microcontrollers.
 
 
 ### What Changed?
+#### v1.5.0
+* Pure ML-DSA (FIPS 204) signature mode, the default for ML-DSA; HashML-DSA stays selectable in Device Configurator. Pure ML-DSA needs Edge Protect Tools 3.0.0 or later
+* ML-DSA upgrade images signed with the configured image hash algorithm
+
 #### v1.4.0
 * Fault injection hardening: PRNG seeding, bounds checks, random-delay init, return-value init
 
